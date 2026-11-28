@@ -107,6 +107,15 @@ export default defineConfig({
         cache: false,
       },
       // tsc -b catches cross-project type errors (SPA importing Worker types) that vp check misses.
+      // Workers Builds runs this on every push to main (deploy command: `pnpm exec vp run deploy`).
+      deploy: {
+        command: [
+          "vp build",
+          "vp exec wrangler d1 migrations apply DB --remote",
+          "vp exec wrangler deploy",
+        ],
+        cache: false,
+      },
       // Browser journey against the production build.
       e2e: { command: ["vp build", "vp exec playwright test"], cache: false },
       verify: ["vp exec wrangler types --check", "vp check", "vp exec tsc -b", "vp test"],
