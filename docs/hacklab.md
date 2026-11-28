@@ -35,6 +35,7 @@ Teams outside the top 3 grant Glina a non-exclusive license. Teams in the top 3 
 ## D-8 deliverables
 
 Medium tier (the baseline):
+
 - Login by e-mail or passkey, with no recovery phrase shown.
 - Wallet created or connected in the background.
 - Simulated Pix (our own service) confirmed by an **idempotent** webhook: the same payment never mints twice.
@@ -46,6 +47,7 @@ Medium tier (the baseline):
 - Show where the technology is invisible and where the user makes a conscious decision (for example, signing a redemption).
 
 Hard tier:
+
 - A smart account controlled by a passkey, with sponsored gas.
 - Access recovery through guardians, and a daily movement limit.
 - A redemption signed in Portuguese.
