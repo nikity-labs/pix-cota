@@ -91,6 +91,7 @@ function Wallet() {
 
 // The passkey that signs in also owns a Kernel smart account on Base Sepolia; Pimlico sponsors gas.
 function PasskeyWallet() {
+  const router = useRouter();
   const { queryClient } = Route.useRouteContext();
   const { data: passkey } = useSuspenseQuery(passkeyQuery);
   const address = useQuery({
@@ -105,7 +106,11 @@ function PasskeyWallet() {
       const { error } = await authClient.passkey.addPasskey();
       if (error) throw new Error(error.message ?? "Falha ao criar a passkey.");
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: passkeyQuery.queryKey }),
+    // Registering renames the user too, so the session (and the header) refresh with the passkey.
+    onSuccess: async () => {
+      await queryClient.invalidateQueries();
+      await router.invalidate();
+    },
   });
   const send = useMutation({
     mutationFn: () => {
