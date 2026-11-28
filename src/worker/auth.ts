@@ -12,16 +12,19 @@ export const authOptions = {
   baseURL: { allowedHosts: ["pix-cota.luizfneves.com", "localhost:*"] },
   // "Entrar como demonstração": every click creates a fresh fictional user, so judges never share state.
   // A passkey is added to a fresh (anonymous) session; the same key then signs in and owns the wallet.
-  // Those users stay isAnonymous: a demo-user purge must skip anyone with a passkey row, which holds
-  // the only copy of the key that rebuilds their wallet address.
+  // Those users stay isAnonymous, and their passkey row is the only copy of the wallet owner's key,
+  // so anonymous self-deletion (which cascades to it) is off.
   plugins: [
-    anonymous({ generateName: () => "Cliente de demonstração" }),
+    anonymous({
+      generateName: () => "Cliente de demonstração",
+      disableDeleteAnonymousUser: true,
+    }),
     // Never change rpID: it would orphan every enrolled passkey and the wallet it owns.
     // residentKey "required" so "Entrar com passkey" works without typing a username.
     passkey({
       rpID: "luizfneves.com",
       rpName: "Pix Cota",
-      authenticatorSelection: { residentKey: "required" },
+      authenticatorSelection: { residentKey: "required", userVerification: "required" },
     }),
   ],
 } satisfies BetterAuthOptions;
