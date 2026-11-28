@@ -11,6 +11,8 @@ const generated = [
 
 export default defineConfig({
   resolve: { alias: { "@": new URL("./src/react-app", import.meta.url).pathname } },
+  // better-auth trusts only BETTER_AUTH_URL's origin (.dev.vars), so dev must not drift to another port.
+  server: { port: 5173, strictPort: true },
   plugins:
     lazyPlugins(async () => {
       const { tanstackRouter } = await import("@tanstack/router-plugin/vite");
