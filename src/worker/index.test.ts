@@ -3,9 +3,12 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vite-plus/test";
 import app from "./index";
 
-const origin = "http://localhost";
+const host = "localhost:5173";
+const origin = `http://${host}`;
 function call(path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
+  // Real requests always carry these; better-auth resolves its dynamic baseURL from host.
+  headers.set("host", host);
   headers.set("origin", origin);
   return exports.default.fetch(new Request(`${origin}${path}`, { ...init, headers }));
 }

@@ -11,8 +11,6 @@ const generated = [
 
 export default defineConfig({
   resolve: { alias: { "@": new URL("./src/react-app", import.meta.url).pathname } },
-  // better-auth trusts only BETTER_AUTH_URL's origin (.dev.vars), so dev must not drift to another port.
-  server: { port: 5173, strictPort: true },
   plugins:
     lazyPlugins(async () => {
       const { tanstackRouter } = await import("@tanstack/router-plugin/vite");
@@ -60,6 +58,11 @@ export default defineConfig({
     },
     overrides: [
       {
+        // Playwright fixtures must destructure their first argument and name the callback `use`.
+        files: ["e2e/**"],
+        rules: { "no-empty-pattern": "off", "react/rules-of-hooks": "off" },
+      },
+      {
         // File routes export Route; the router plugin splits their components out (autoCodeSplitting).
         files: ["src/react-app/routes/**"],
         rules: { "react/only-export-components": "off" },
@@ -77,8 +80,7 @@ export default defineConfig({
               wrangler: { configPath: "./wrangler.jsonc" },
               miniflare: {
                 bindings: {
-                  BETTER_AUTH_URL: "http://localhost",
-                  BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret",
+                  BETTER_AUTH_SECRET: "test-Zk3Qp9sLx2Vb7Nw4Rt8Yc1Hd6Gm5Jf0A",
                   TEST_MIGRATIONS: await readD1Migrations("./migrations"),
                 },
               },
@@ -96,7 +98,17 @@ export default defineConfig({
   staged: { "*": "vp check --fix" },
   run: {
     tasks: {
+      // After changing the schema or auth plugins: regenerate auth tables, then a migration.
+      "db:generate": {
+        command: [
+          "vp exec auth generate --config auth.config.ts --adapter drizzle --dialect sqlite --output src/worker/db/auth-schema.ts -y",
+          "vp exec drizzle-kit generate",
+        ],
+        cache: false,
+      },
       // tsc -b catches cross-project type errors (SPA importing Worker types) that vp check misses.
+      // Browser journey against the production build.
+      e2e: { command: ["vp build", "vp exec playwright test"], cache: false },
       verify: ["vp check", "vp exec tsc -b", "vp test"],
     },
   },

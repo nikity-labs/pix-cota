@@ -15,7 +15,6 @@
     "run_worker_first": ["/api", "/api/*"],
   },
   "routes": [{ "pattern": "pix-cota.luizfneves.com", "custom_domain": true }],
-  "vars": { "BETTER_AUTH_URL": "https://pix-cota.luizfneves.com" },
   "secrets": { "required": ["BETTER_AUTH_SECRET"] },
   "d1_databases": [
     {
