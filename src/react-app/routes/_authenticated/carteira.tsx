@@ -29,7 +29,10 @@ function Wallet() {
   });
 
   const signOut = useMutation({
-    mutationFn: () => authClient.signOut(),
+    mutationFn: async () => {
+      const { error } = await authClient.signOut();
+      if (error) throw new Error(error.message ?? "Falha ao sair.");
+    },
     onSuccess: async () => {
       queryClient.clear();
       await router.navigate({ to: "/" });
@@ -44,6 +47,7 @@ function Wallet() {
           Sair
         </Button>
       </header>
+      {signOut.error && <p role="alert">{signOut.error.message}</p>}
 
       <Button size="lg" disabled={createOrder.isPending} onClick={() => createOrder.mutate()}>
         Criar pedido de R$ 100,00
