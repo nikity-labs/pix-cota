@@ -1,0 +1,2 @@
+# Gitignored files a new worktree needs to run.
+.dev.vars*
