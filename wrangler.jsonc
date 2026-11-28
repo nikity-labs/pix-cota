@@ -15,7 +15,7 @@
     "run_worker_first": ["/api", "/api/*"],
   },
   "routes": [{ "pattern": "pix-cota.luizfneves.com", "custom_domain": true }],
-  "secrets": { "required": ["BETTER_AUTH_SECRET"] },
+  "secrets": { "required": ["BETTER_AUTH_SECRET", "PIMLICO_API_KEY"] },
   "d1_databases": [
     {
       "binding": "DB",

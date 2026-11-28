@@ -81,6 +81,7 @@ export default defineConfig({
               miniflare: {
                 bindings: {
                   BETTER_AUTH_SECRET: "test-Zk3Qp9sLx2Vb7Nw4Rt8Yc1Hd6Gm5Jf0A",
+                  PIMLICO_API_KEY: "test-pimlico",
                   TEST_MIGRATIONS: await readD1Migrations("./migrations"),
                 },
               },

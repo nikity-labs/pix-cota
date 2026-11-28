@@ -21,6 +21,15 @@ const requireUser = createMiddleware<AppEnv>(async (c, next) => {
 const app = new Hono<AppEnv>()
   .basePath("/api")
   .on(["GET", "POST"], "/auth/*", (c) => createAuth(c.env).handler(c.req.raw))
+  // Pimlico bundler + paymaster for Base Sepolia. The key stays server-side, as Pimlico advises:
+  // https://docs.pimlico.io/guides/how-to/security/protect-api-keys
+  .post("/bundler", requireUser, async (c) => {
+    const res = await fetch(
+      `https://api.pimlico.io/v2/base-sepolia/rpc?apikey=${c.env.PIMLICO_API_KEY}`,
+      { method: "POST", headers: { "content-type": "application/json" }, body: c.req.raw.body },
+    );
+    return new Response(res.body, { status: res.status, headers: res.headers });
+  })
   .get("/orders", requireUser, async (c) => {
     const rows = await createDb(c.env.DB)
       .select()

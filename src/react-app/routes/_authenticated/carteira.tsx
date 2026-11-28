@@ -1,10 +1,14 @@
 import { queryOptions, useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
+import { isHex, type Hex } from "viem";
+import { z } from "zod";
 import { parseResponse } from "hono/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/session";
+import { createPasskey, sendTestTransaction } from "@/lib/wallet";
 
 const ordersQuery = queryOptions({
   queryKey: ["orders"],
@@ -54,6 +58,8 @@ function Wallet() {
       </Button>
       {createOrder.error && <p role="alert">{createOrder.error.message}</p>}
 
+      <PasskeyWalletSpike name={user.name} />
+
       <Card>
         <CardHeader>
           <CardTitle>Seus pedidos</CardTitle>
@@ -71,5 +77,64 @@ function Wallet() {
         </CardContent>
       </Card>
     </>
+  );
+}
+
+// Spike 1: a passkey-owned smart account sends one sponsored transaction on Base Sepolia.
+// The credential lives in localStorage only for this spike; spike 2 moves it to better-auth's passkey.
+const credentialKey = "spike-passkey";
+const savedCredential = z.object({
+  id: z.string(),
+  publicKey: z.custom<Hex>((value) => typeof value === "string" && isHex(value)),
+});
+
+function readCredential() {
+  try {
+    const saved = localStorage.getItem(credentialKey);
+    return saved ? savedCredential.parse(JSON.parse(saved)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function PasskeyWalletSpike({ name }: { name: string }) {
+  const [credential, setCredential] = useState(readCredential);
+
+  const create = useMutation({
+    mutationFn: () => createPasskey(name),
+    onSuccess: (created) => {
+      const saved = { id: created.id, publicKey: created.publicKey };
+      localStorage.setItem(credentialKey, JSON.stringify(saved));
+      setCredential(saved);
+    },
+  });
+  const send = useMutation({
+    mutationFn: () => {
+      if (!credential) throw new Error("Crie a passkey primeiro.");
+      return sendTestTransaction(credential);
+    },
+  });
+  const error = create.error ?? send.error;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Carteira on-chain (teste)</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-2">
+        <Button variant="outline" disabled={create.isPending} onClick={() => create.mutate()}>
+          {credential ? "Criar outra passkey" : "Criar passkey"}
+        </Button>
+        <Button disabled={!credential || send.isPending} onClick={() => send.mutate()}>
+          {send.isPending ? "Enviando…" : "Enviar transação patrocinada"}
+        </Button>
+        {send.data && (
+          <a className="underline" href={`https://sepolia.basescan.org/tx/${send.data}`}>
+            Ver transação no explorador
+          </a>
+        )}
+        {error && <p role="alert">{error.message}</p>}
+      </CardContent>
+    </Card>
   );
 }
