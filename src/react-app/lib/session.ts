@@ -1,8 +1,9 @@
+import { passkeyClient } from "@better-auth/passkey/client";
 import { queryOptions } from "@tanstack/react-query";
 import { anonymousClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 
-export const authClient = createAuthClient({ plugins: [anonymousClient()] });
+export const authClient = createAuthClient({ plugins: [anonymousClient(), passkeyClient()] });
 
 // The session lives in the query cache; invalidate this key after signing in or out.
 export const sessionQuery = queryOptions({

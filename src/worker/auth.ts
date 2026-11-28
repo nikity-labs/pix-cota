@@ -1,3 +1,4 @@
+import { passkey } from "@better-auth/passkey";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { anonymous } from "better-auth/plugins/anonymous";
@@ -10,7 +11,19 @@ export const authOptions = {
   // The request's host must match; localhost:* covers dev (vp dev) and the e2e harness's random port.
   baseURL: { allowedHosts: ["pix-cota.luizfneves.com", "localhost:*"] },
   // "Entrar como demonstração": every click creates a fresh fictional user, so judges never share state.
-  plugins: [anonymous({ generateName: () => "Cliente de demonstração" })],
+  // A passkey is added to a fresh (anonymous) session; the same key then signs in and owns the wallet.
+  // Those users stay isAnonymous: a demo-user purge must skip anyone with a passkey row, which holds
+  // the only copy of the key that rebuilds their wallet address.
+  plugins: [
+    anonymous({ generateName: () => "Cliente de demonstração" }),
+    // Never change rpID: it would orphan every enrolled passkey and the wallet it owns.
+    // residentKey "required" so "Entrar com passkey" works without typing a username.
+    passkey({
+      rpID: "luizfneves.com",
+      rpName: "Pix Cota",
+      authenticatorSelection: { residentKey: "required" },
+    }),
+  ],
 } satisfies BetterAuthOptions;
 
 const authEnv = z.object({ BETTER_AUTH_SECRET: z.string().min(32) });

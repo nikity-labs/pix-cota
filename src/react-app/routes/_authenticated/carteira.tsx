@@ -1,24 +1,33 @@
-import { queryOptions, useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
-import { isHex, type Hex } from "viem";
-import { z } from "zod";
 import { parseResponse } from "hono/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/session";
-import { createPasskey, sendTestTransaction } from "@/lib/wallet";
+import { kernelAccount, sendTestTransaction, type StoredPasskey } from "@/lib/wallet";
 
 const ordersQuery = queryOptions({
   queryKey: ["orders"],
   queryFn: () => parseResponse(api.orders.$get()),
 });
 
+// The wallet's owner: the account's passkey, stored by better-auth. Only one is ever added, since a
+// second passkey would own a different Kernel address.
+const passkeyQuery = queryOptions({
+  queryKey: ["passkey"],
+  queryFn: async (): Promise<StoredPasskey | null> => {
+    const { data, error } = await authClient.passkey.listUserPasskeys();
+    if (error) throw new Error(error.message ?? "Falha ao carregar a passkey.");
+    return data[0] ?? null;
+  },
+});
+
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 export const Route = createFileRoute("/_authenticated/carteira")({
-  loader: ({ context }) => context.queryClient.query(ordersQuery),
+  loader: ({ context }) =>
+    Promise.all([context.queryClient.query(ordersQuery), context.queryClient.query(passkeyQuery)]),
   component: Wallet,
 });
 
@@ -58,7 +67,7 @@ function Wallet() {
       </Button>
       {createOrder.error && <p role="alert">{createOrder.error.message}</p>}
 
-      <PasskeyWalletSpike name={user.name} />
+      <PasskeyWallet />
 
       <Card>
         <CardHeader>
@@ -80,41 +89,31 @@ function Wallet() {
   );
 }
 
-// Spike 1: a passkey-owned smart account sends one sponsored transaction on Base Sepolia.
-// The credential lives in localStorage only for this spike; spike 2 moves it to better-auth's passkey.
-const credentialKey = "spike-passkey";
-const savedCredential = z.object({
-  id: z.string(),
-  publicKey: z.custom<Hex>((value) => typeof value === "string" && isHex(value)),
-});
-
-function readCredential() {
-  try {
-    const saved = localStorage.getItem(credentialKey);
-    return saved ? savedCredential.parse(JSON.parse(saved)) : null;
-  } catch {
-    return null;
-  }
-}
-
-function PasskeyWalletSpike({ name }: { name: string }) {
-  const [credential, setCredential] = useState(readCredential);
+// The passkey that signs in also owns a Kernel smart account on Base Sepolia; Pimlico sponsors gas.
+function PasskeyWallet() {
+  const { queryClient } = Route.useRouteContext();
+  const { data: passkey } = useSuspenseQuery(passkeyQuery);
+  const address = useQuery({
+    queryKey: ["wallet-address", passkey?.credentialID],
+    queryFn: async () => (passkey ? (await kernelAccount(passkey)).address : null),
+    enabled: passkey !== null,
+    staleTime: Infinity,
+  });
 
   const create = useMutation({
-    mutationFn: () => createPasskey(name),
-    onSuccess: (created) => {
-      const saved = { id: created.id, publicKey: created.publicKey };
-      localStorage.setItem(credentialKey, JSON.stringify(saved));
-      setCredential(saved);
+    mutationFn: async () => {
+      const { error } = await authClient.passkey.addPasskey();
+      if (error) throw new Error(error.message ?? "Falha ao criar a passkey.");
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: passkeyQuery.queryKey }),
   });
   const send = useMutation({
     mutationFn: () => {
-      if (!credential) throw new Error("Crie a passkey primeiro.");
-      return sendTestTransaction(credential);
+      if (!passkey) throw new Error("Crie a passkey primeiro.");
+      return sendTestTransaction(passkey);
     },
   });
-  const error = create.error ?? send.error;
+  const error = create.error ?? address.error ?? send.error;
 
   return (
     <Card>
@@ -122,12 +121,20 @@ function PasskeyWalletSpike({ name }: { name: string }) {
         <CardTitle>Carteira on-chain (teste)</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
-        <Button variant="outline" disabled={create.isPending} onClick={() => create.mutate()}>
-          {credential ? "Criar outra passkey" : "Criar passkey"}
-        </Button>
-        <Button disabled={!credential || send.isPending} onClick={() => send.mutate()}>
-          {send.isPending ? "Enviando…" : "Enviar transação patrocinada"}
-        </Button>
+        {passkey ? (
+          <>
+            <p className="break-all font-mono text-sm" aria-label="Endereço da carteira">
+              {address.data ?? "Calculando endereço…"}
+            </p>
+            <Button disabled={send.isPending} onClick={() => send.mutate()}>
+              {send.isPending ? "Enviando…" : "Enviar transação patrocinada"}
+            </Button>
+          </>
+        ) : (
+          <Button variant="outline" disabled={create.isPending} onClick={() => create.mutate()}>
+            Criar carteira com passkey
+          </Button>
+        )}
         {send.data && (
           <a className="underline" href={`https://sepolia.basescan.org/tx/${send.data}`}>
             Ver transação no explorador
