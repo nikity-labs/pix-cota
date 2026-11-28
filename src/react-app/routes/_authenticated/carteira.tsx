@@ -14,7 +14,7 @@ const ordersQuery = queryOptions({
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 export const Route = createFileRoute("/_authenticated/carteira")({
-  loader: ({ context }) => context.queryClient.query({ ...ordersQuery, staleTime: "static" }),
+  loader: ({ context }) => context.queryClient.query(ordersQuery),
   component: Wallet,
 });
 

@@ -7,7 +7,8 @@ export const authClient = createAuthClient({ plugins: [anonymousClient()] });
 // The session lives in the query cache; invalidate this key after signing in or out.
 export const sessionQuery = queryOptions({
   queryKey: ["session"],
-  staleTime: "static",
+  // Infinity, not "static": query-core ignores invalidation of a "static" query (query.js isStaleByTime).
+  staleTime: Infinity,
   queryFn: async () => {
     const { data, error } = await authClient.getSession();
     if (error) throw new Error(error.message ?? "Falha ao verificar a sessão.");
