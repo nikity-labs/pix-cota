@@ -28,7 +28,10 @@ const app = new Hono<AppEnv>()
       `https://api.pimlico.io/v2/base-sepolia/rpc?apikey=${c.env.PIMLICO_API_KEY}`,
       { method: "POST", headers: { "content-type": "application/json" }, body: c.req.raw.body },
     );
-    return new Response(res.body, { status: res.status, headers: res.headers });
+    return new Response(res.body, {
+      status: res.status,
+      headers: { "content-type": "application/json" },
+    });
   })
   .get("/orders", requireUser, async (c) => {
     const rows = await createDb(c.env.DB)
