@@ -109,7 +109,7 @@ export default defineConfig({
       // tsc -b catches cross-project type errors (SPA importing Worker types) that vp check misses.
       // Browser journey against the production build.
       e2e: { command: ["vp build", "vp exec playwright test"], cache: false },
-      verify: ["vp check", "vp exec tsc -b", "vp test"],
+      verify: ["vp exec wrangler types --check", "vp check", "vp exec tsc -b", "vp test"],
     },
   },
 });
