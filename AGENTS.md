@@ -1,6 +1,6 @@
 # pix-cota
 
-Hackathon entry for Hacklab Glina 2026, challenge D-8: Pix to tokenized share in under 60 seconds. Rules and deliverables: [docs/hacklab.md](docs/hacklab.md). Deadline: Fri 2026-12-04 23h59 Brasília.
+Hackathon entry for Hacklab Glina 2026, challenge D-8: Pix to tokenized share in under 60 seconds. The spec (rules, disqualifiers, deliverables): [docs/hacklab.md](docs/hacklab.md). Deadline: Fri 2026-12-04 23h59 Brasília.
 
 ## Extreme simplicity
 
@@ -11,34 +11,31 @@ The rule above all others, for the whole app and every feature, screen, file, de
 - Review every change, and the app as a whole, for what to cut. A smaller app that does the journey well beats a bigger one.
 - No speculative abstraction, option, config or "for later". Add it when a real need shows up, not before.
 
-<!--VITE PLUS START-->
+## Commands
 
-# Using Vite+, the Unified Toolchain for the Web
+Type `vp`, never `npm`, `pnpm`, `npx` or `tsx`. `vp <name>` is a built-in; `vp run <name>` is a task in `vite.config.ts`. Docs: `node_modules/vite-plus/docs`.
 
-This project is using Vite+, a unified toolchain built on top of Vite, Rolldown, Vitest, tsdown, Oxlint, Oxfmt, and Vite Task. Vite+ wraps runtime management, package management, and frontend tooling in a single global CLI called `vp`. Vite+ is distinct from Vite, and it invokes Vite through `vp dev` and `vp build`. Run `vp help` to print a list of commands and `vp <command> --help` for information about a specific command.
+- `vp install` after pulling. `vp dev` serves http://localhost:5173; seed its DB with `vp exec wrangler d1 migrations apply DB --local`.
+- `vp run verify`: Worker types, format, lint, types, `tsc -b`, Worker tests. Pre-push runs it.
+- `vp run e2e`: the browser journey on the production build.
+- `vp run db:generate` after changing `src/worker/db/schema.ts` or the auth plugins. `vp exec wrangler types` after changing `wrangler.jsonc`.
+- Ship with the `shipping` skill.
 
-Docs are local at `node_modules/vite-plus/docs` or online at https://viteplus.dev/guide/.
+## Map
 
-## Built-in Commands vs Scripts
+- `src/worker/`: Hono API under `/api` (`index.ts` exports `AppType`), `auth.ts`, `db/` (`auth-schema.ts` is generated).
+- `src/react-app/`: file routes in `routes/` (`_authenticated/` needs a session), typed API client in `lib/api.ts`, session in `lib/session.ts`.
+- `migrations/`: written by drizzle-kit, applied only by wrangler. `e2e/`: Playwright.
 
-`vp <name>` runs a built-in command. `vp run <name>` runs a `package.json` script or a `vite.config.ts` task. Scripts cannot overwrite built-ins, so `vp dev` and `vp run dev` may do different things. Check `package.json` and `vite.config.ts` first, and run `vp run <name>` when the project defines a script or task with that name.
+## Traps
 
-## Running Scripts
+- Never `staleTime: "static"`: query-core skips invalidation for it, so the cache serves stale data forever. Use `Infinity`.
+- Route guards only hide screens. Every data route goes through `requireUser`.
+- better-auth accepts only the hosts in `authOptions.baseURL.allowedHosts`. A new domain needs adding there; `127.0.0.1` doesn't match `localhost:*`.
+- The passkey rpID is `luizfneves.com`. Changing it breaks every enrolled passkey and the wallets they own.
+- D1 has no interactive transactions; use `db.batch` for atomic writes.
+- The SPA's tsconfig includes the Worker types so `AppType` resolves. Worker-only globals type-check in the SPA but don't exist there.
 
-Run TypeScript and JavaScript files with `vpx <file>`, for example `vpx ./scripts/seed.ts --dry-run`. It handles enums, decorators, JSX, and tsconfig `paths`, so do not add `tsx` or `ts-node` to run scripts. `vpx --watch <file>` reruns the file when a file it uses changes, in place of `tsx watch`. `vp node <file>` runs plain Node.js.
+## Deploy
 
-## Tool Versions
-
-Run `vp toolchain` to show versions and relationships in the active Vite+
-release. Add a tool name to select part of the graph. For example, run
-`vp toolchain vite`. Use `--global` to ignore the local `vite-plus` package. Use
-`vp why <package>` to show the package-manager dependency graph.
-
-## Review Checklist
-
-- [ ] Run `vp install` after pulling remote changes and before getting started.
-- [ ] Run `vp check` and `vp test` to format, lint, type check and test changes.
-- [ ] Check if there are `vite.config.ts` tasks or `package.json` scripts necessary for validation, run via `vp run <script>`.
-- [ ] If setup, runtime, or package-manager behavior looks wrong, run `vp env doctor` and include its output when asking for help.
-
-<!--VITE PLUS END-->
+Pushing to `main` deploys: Workers Builds runs `vp run deploy`. Add secrets with `vp exec wrangler secret put NAME` and list them under `secrets.required` in `wrangler.jsonc`. No secrets or real personal data in the repo; all data is fictional.
