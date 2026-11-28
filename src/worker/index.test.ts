@@ -1,7 +1,9 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { http, HttpResponse } from "msw";
 import app from "./index";
+import { network } from "./test/setup";
 
 const host = "localhost:5173";
 const origin = `http://${host}`;
@@ -58,6 +60,33 @@ describe("orders API", () => {
     const res = await call("/api/nope");
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "Rota não encontrada." });
+  });
+});
+
+describe("bundler proxy", () => {
+  it("rejects requests without a session", async () => {
+    const res = await call("/api/bundler", { method: "POST", body: "{}" });
+    expect(res.status).toBe(401);
+  });
+
+  it("forwards JSON-RPC to Pimlico on Base Sepolia with the server-held key", async () => {
+    let apikey: string | null = null;
+    network.use(
+      http.post("https://api.pimlico.io/v2/base-sepolia/rpc", async ({ request }) => {
+        apikey = new URL(request.url).searchParams.get("apikey");
+        return HttpResponse.json({ jsonrpc: "2.0", id: 1, result: await request.json() });
+      }),
+    );
+    const { cookie } = await demoSignIn();
+    const body = { jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] };
+    const res = await call("/api/bundler", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ jsonrpc: "2.0", id: 1, result: body });
+    expect(apikey).toBe("test-pimlico");
   });
 });
 
