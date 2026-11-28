@@ -13,9 +13,9 @@ export const Route = createFileRoute("/")({
 function Home() {
   const router = useRouter();
   const { queryClient } = Route.useRouteContext();
-  const demoLogin = useMutation({
-    mutationFn: async () => {
-      const { error } = await authClient.signIn.anonymous();
+  const login = useMutation({
+    mutationFn: async (method: "passkey" | "anonymous") => {
+      const { error } = await authClient.signIn[method]();
       if (error) throw new Error(error.message ?? "Falha ao entrar.");
     },
     onSuccess: async () => {
@@ -28,10 +28,18 @@ function Home() {
     <>
       <h1 className="text-2xl font-semibold">Do Pix à cota em 60 segundos</h1>
       <p className="text-muted-foreground">Todos os dados, usuários e valores são fictícios.</p>
-      <Button size="lg" disabled={demoLogin.isPending} onClick={() => demoLogin.mutate()}>
+      <Button size="lg" disabled={login.isPending} onClick={() => login.mutate("anonymous")}>
         Entrar como demonstração
       </Button>
-      {demoLogin.error && <p role="alert">{demoLogin.error.message}</p>}
+      <Button
+        size="lg"
+        variant="outline"
+        disabled={login.isPending}
+        onClick={() => login.mutate("passkey")}
+      >
+        Entrar com passkey
+      </Button>
+      {login.error && <p role="alert">{login.error.message}</p>}
     </>
   );
 }

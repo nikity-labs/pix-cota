@@ -103,6 +103,8 @@ export default defineConfig({
       "db:generate": {
         command: [
           "vp exec auth generate --config auth.config.ts --adapter drizzle --dialect sqlite --output src/worker/db/auth-schema.ts -y",
+          // The generator's output isn't in the repo's format; without this, verify fails on it.
+          "vp fmt src/worker/db/auth-schema.ts",
           "vp exec drizzle-kit generate",
         ],
         cache: false,
