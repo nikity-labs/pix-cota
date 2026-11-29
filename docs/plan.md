@@ -1,159 +1,64 @@
-# pix-cota: plan to the 4 Dec deadline
+# pix-cota: the product we are building
 
-_Drafted Sun 29/11. Rules are cited by edital item; [docs/hacklab.md](hacklab.md) summarises them. Unverified points are marked._
+A judge opens one link on a phone. They pay a fictional R$ 100 by simulated Pix, and seconds later they hold 10 shares of a fictional fund in a wallet they never had to set up. They can redeem those shares with one clearly worded, signed decision. Every claim on screen can be checked on Base Sepolia.
 
-**Contributing:** to claim an item, open a draft PR titled with its number (e.g. "2: Pix charges…") so others see it's taken. Ship it with the `shipping` skill. When a decision changes the plan, update this file in the same PR.
+The product is small on purpose. A few screens do the D-8 journey well and can be verified ([hacklab.md](hacklab.md)), which beats a long feature list. Anything not described here is out. To change this file, change it on `main`, in the same commit as the code.
 
-## 1. What winning requires
+## What the judges score
 
-**Disqualifiers (9.2-A), all mandatory:**
+- **Every disqualifier is met** (9.2-A). The demo works from a link with nothing to install, no account to create and no personal data to enter. There is a one-tap demo login. The video is public. Every link opens in an incognito window, and every field of the project page is filled in.
+- **Validação and Relevância average at least 12.** Below that, the project is not ranked. Relevância comes from meeting the whole D-8 medium tier. Validação comes from tests of every failure case, a journey timed on video at 60 s or less, and evidence the judges can check for themselves.
+- **Impacto, Criatividade and Apresentação** come from a product a judge understands in a few seconds and can audit without trusting us.
 
-- A public repo.
-- A demo that opens from a link, with no install, no account and no personal data. D-8 requires ready test access, and passkey cannot be the only way in.
-- A public video of at most 3 minutes.
-- Links that open in an incognito window.
-- No offensive language.
-- Every project-page field filled in, licenses of third-party components included, and the "Projeto enviado" badge.
+## The journey
 
-**Ranking floor (Anexo III):** a Validação or Relevância average below 12 means the project is not ranked. Ties break on Impacto, then Criatividade, then Validação. _Unverified: what "Validação" means. I read it as evidence that the product works (tests, timed video). Ask at Monday's mentoring._
+1. **Sign in.** "Entrar como demonstração" signs in with one tap and asks for no data. The passkey route is "Criar conta com passkey" or "Entrar com passkey". A Portuguese line before each passkey prompt says what it does and doesn't authorise. There is no recovery phrase and no wallet setup screen.
+2. **Choose.** There is one fund, "Fundo Exemplo (fictício)", with a share price of R$ 10,00. Before any payment, the screen shows the amount, how many shares it buys and the price.
+3. **Pay.** A simulated Pix charge appears, with a QR code and a copia-e-cola code. A "Pagar (simulado)" button plays the bank.
+4. **Receipt.** It shows the amount paid, the shares received, a BaseScan link to the mint transaction, and "Pix confirmado → cota em N s".
+5. **Wallet.** The balance is read from the chain, not from our database.
+6. **Redeem.** First, a Portuguese authorisation that states exactly what gets signed: the number of shares, the price, the total, where the money goes, and that we pay the gas. Then the passkey signs. For a demo account, the server signs after the same confirmation. A verifier checks the contract's event before it credits the simulated custody account. A receipt closes it.
 
-**Relevância means the D-8 Medium tier in full:**
+Each step is labelled either _automático_ (the technology works out of sight) or _sua decisão_ (a conscious decision by the user).
 
-- Passkey login, no recovery phrase.
-- Background wallet.
-- Simulated Pix with an idempotent webhook.
-- Testnet mint.
-- A Portuguese message before every signature.
-- A receipt.
-- A video timing the journey at 60 s or less.
-- Failure tests for an unconfirmed payment, a network outage and a repeated webhook.
-- A screen separating what is invisible from what the user decides.
+## What a judge can check without trusting us
 
-**Hard-tier items worth taking, because they are cheap on top of the existing code:**
+Each order has a "Para avaliadores" panel. It shows:
 
-- Passkey smart account with sponsored gas (done).
-- A redemption signed after a Portuguese message.
-- A verifier that releases simulated custody payment only after validating the contract's event, with idempotency and an audit trail.
+- the payment's webhook log;
+- every transaction and the contract, with explorer links;
+- a "Reenviar webhook" button that resends the payment confirmation, so the judge sees it ignored and no second mint.
 
-**Deliberately not built:**
+## How it works
 
-- Guardians and the daily limit: Kernel recovery is a new validator.
-- Atomic settlement: it needs a payment token and a swap.
-- E-mail login: the rule says e-mail _or_ passkey.
-- Multiple funds, KYC, admin.
+- **One Cloudflare Worker** serves the Hono API and the React app, with D1 as the database.
+- **Wallets** are Kernel smart accounts with gas sponsored by Pimlico. A demo account's wallet is signed by a key the server keeps encrypted. A passkey account's wallet is owned by its passkey.
+- **`FundShare`**, an ERC-20 built on OpenZeppelin, compiled and tested with Hardhat:
+  - `mint(to, amount, paymentId)`: only the issuer can mint, and a repeated `paymentId` reverts. "The same payment never mints twice" is therefore guaranteed on-chain.
+  - `redeem` burns the shares and emits `Redeemed(holder, shares, price)`.
+  - A daily movement limit per holder covers transfers and redemptions.
+  - The issuer sets the share price.
+- **The issuer** is a server-held Kernel account with sponsored gas. It is the contract's only minter.
+- **Simulated Pix** runs inside the same Worker:
+  - a charge;
+  - a simulated bank that signs its webhook with HMAC;
+  - the payment recorded once, keyed by its end-to-end ID.
+- **The mint** runs as a Cloudflare Workflow, retried until it lands. A mint that reverts as "already minted" counts as done.
+- **The verifier** accepts a redemption only when the `Redeemed` event comes from our contract, the holder is the caller and the price matches. It pays once per event and writes an audit row.
 
-## 2. Where the code stands (verified)
+## Robust means
 
-- `vp run verify` is green with 11 Worker tests, and `vp run e2e` passes 4 browser tests.
-- Production answers 200, and the JSON 404 works.
-- Login works three ways: anonymous demo, passkey sign-in, and passkey sign-up (rpID `luizfneves.com`, user verification required).
-- Each user gets a Kernel 0.3.1 wallet (EntryPoint 0.7, Base Sepolia), stored in D1. A demo wallet is owned by a server key under AES-GCM. A passkey wallet is owned by the passkey.
-- Gas is sponsored by Pimlico through the `/api/bundler` proxy.
-- A sponsored empty userOp works for both owner types. _I did not re-send one on-chain today._
-- `orders` holds only an amount. Pix, the contract, minting, the receipt and redemption do not exist yet.
-- **Scaffolding to delete inside the items that replace it:**
-  - Item 3 turns `POST /api/wallet/test-transaction` into the issuer mint.
-  - Item 4 replaces the "Criar pedido" button and the test card.
-- **Licenses**, from `vp pm licenses list -- --prod --json`:
-  - `lightningcss` is MPL-2.0, which is weak copyleft. It shows up as production only because `tailwindcss`, `@tailwindcss/vite` and `shadcn` sit in `dependencies`, although they are build tools.
-  - `@img/sharp-libvips` (LGPL-3.0) is installed only through wrangler and miniflare.
-  - Hardhat's tree is all MIT/ISC (checked in a scratch install). The `solc` compiler it downloads is GPL-3.0, but it is a tool, not a dependency.
+- **Tests cover every failure case.** That includes the ones the rules name: an unconfirmed payment, the network down, a repeated webhook. It also includes concurrent webhooks, a double mint, a redemption by the wrong holder, a replayed redemption and a movement over the daily limit.
+- **A browser test runs the whole journey** on the production build.
+- **Every failure has a clear Portuguese state**, such as "rede indisponível, tentando de novo".
 
-## 3. Architecture for what's missing
+## Deliberately not in the product
 
-**`FundShare`, an ERC-20 on OpenZeppelin Contracts 5 (MIT), built with Hardhat 3.23 (MIT).**
+- **Guardian recovery.** It needs a new wallet module, and a demo can't show it. Passkeys already sync through Apple and Google, which is the recovery story we tell.
+- **Atomic settlement, e-mail login, more than one fund, KYC, admin screens and mainnet.**
 
-- _Verified in a scratch dir: `vp add -D hardhat` and `vp exec hardhat build` compile._ Hardhat stays on `vp`, unlike Foundry's curl-installed second toolchain.
-- `mint(to, amount, orderId)` is issuer-only and reverts on a repeated `orderId`. "Never mints twice" then holds on-chain, beneath every retry.
-- `redeem(shares)` requires an eligible holder (one that was ever minted to), burns the shares and emits `Redeemed(holder, shares, navCents)`.
-- `navCents` is set by the issuer: a fictional R$ 10,00.
+## The submission
 
-**Issuer: a Kernel account owned by `ISSUER_KEY`.** It sends sponsored userOps, reusing the demo-wallet code path, so no ETH is needed beyond the one-time deploy. Rejected: a funded EOA, which adds a second gas path.
-
-**Simulated Pix, in the same Worker:**
-
-- `POST /api/pix/charges` creates the order.
-- `POST /api/psp/pay` signs an HMAC webhook (`PIX_WEBHOOK_SECRET`) and delivers it in-process with `app.request`, so the real check always runs.
-- The webhook makes a unique insert on the end-to-end ID and sets the order to `paid` in one `db.batch`, then starts the mint.
-- Rejected: a separate PSP Worker, and a third-party sandbox.
-
-**Mint: Cloudflare Workflows, instance id = order id.** Step 1 sends the userOp and returns its hash. Step 2 waits for the receipt and stores the transaction hash. Workflows' built-in step retries cover "network unavailable".
-
-The simplest alternative is `waitUntil`. It would need a hand-built lease (a conditional `paid → minting` update), retry, and recovery when a Worker dies mid-mint. That is more of our code, not less. The vendor gives this as durable steps with retries, and a duplicate instance id is refused, which adds a second idempotency layer. Rejected: Queues, which add a consumer and a dead-letter queue for no gain.
-
-Verified:
-
-- The installed `@cloudflare/vitest-plugin` exports `introspectWorkflow` for tests.
-- `wrangler workflows list` answers on this account.
-
-_Unverified: Free-plan limits. The step-start latency fits the 60 s budget, but that is measured in item 3._
-
-**User interface, one route `/carteira`:** amount → Pix screen → status (polled) → receipt. The receipt shows:
-
-- Amount paid.
-- Shares received.
-- A BaseScan link.
-- "Pix confirmado → cota em N s".
-
-An "automático / sua decisão" label sits beside every step.
-
-**Redemption and verifier:**
-
-- A Portuguese confirmation ("Resgatar X cotas a R$ 10,00 = R$ Y, crédito na conta de custódia simulada; gás pago por nós").
-- Then a passkey userOp in the browser, using the existing `wallet.ts`, or a server-signed one for a demo wallet.
-- `POST /api/redemptions/:txHash` accepts only a `Redeemed` log from our contract, holder = caller's wallet and NAV = current, keyed on (txHash, logIndex).
-- The payout and its audit row are written in one `db.batch`.
-
-## 4. Every signature in the journey
-
-| Moment          | Who signs                                                     | Portuguese message before it                                                 | Item |
-| --------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---- |
-| Demo login      | nobody (cookie)                                               | none needed                                                                  | —    |
-| Passkey sign-up | WebAuthn registration                                         | "Sua passkey protege sua conta e sua carteira; nenhuma frase de recuperação" | 7    |
-| Passkey login   | WebAuthn assertion                                            | "A passkey só confirma que é você; nada é pago ou movido"                    | 7    |
-| Wallet creation | nobody (counterfactual address; deployed by the first userOp) | none needed                                                                  | —    |
-| Pix payment     | the user's decision (simulated)                               | amount, shares, NAV, fund                                                    | 4    |
-| Webhook         | server HMAC                                                   | invisible; shown on the transparency labels                                  | 2    |
-| Mint            | issuer key (server)                                           | invisible; shown on the receipt                                              | 3    |
-| Redemption      | passkey or demo key                                           | the confirmation above                                                       | 5    |
-
-## 5. Work items (one PR each)
-
-| #   | Item                                                                                                                            | Needs                                               | Produces for others                  | Done when                                                                                                    | Day                  |
-| --- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------ | -------------------- |
-| 1a  | Contract and Solidity tests; ABI and `orderId` encoding in `src/shared/fund.ts`                                                 | none                                                | ABI (unblocks 3, 5 and 6 with mocks) | double mint and ineligible redeem revert in tests                                                            | Sun                  |
-| 1b  | Deploy to Base Sepolia with the issuer as minter; address in `src/shared/fund.ts`; source verified                              | 1a; owner: `ISSUER_KEY`, a deployer with faucet ETH | contract address                     | contract readable on BaseScan                                                                                | Mon                  |
-| 2   | Pix charges, simulated PSP, webhook; `orders.status` enum                                                                       | none                                                | `/api/pix/*`, status type            | Worker tests: sequential and 5 concurrent repeats give one paid order; bad HMAC gets 401; unpaid never mints | Sun–Mon              |
-| 3   | Mint workflow on the issuer account; delete test-transaction                                                                    | 1a, 2; owner: secrets                               | `minted` status, transaction hash    | Worker test: bundler down then up gives exactly one mint; live mint under 60 s                               | Mon–Tue              |
-| 4   | Journey UI, receipt and timer; delete the scaffold card and button                                                              | 2 (mint stubbed until 3)                            | —                                    | e2e: demo login → pay → receipt with shares and link                                                         | Tue                  |
-| 5   | Redemption with confirmation, for both owner types                                                                              | 1a, 4                                               | `Redeemed` transaction               | e2e shows the confirmation; one live redemption                                                              | Wed                  |
-| 6   | Verifier, payout and audit                                                                                                      | 1a (event only)                                     | —                                    | Worker tests: foreign contract, wrong holder, stale NAV and replay are rejected; one payout                  | Wed, parallel with 5 |
-| 7   | Login messages, failure-state UI, transparency labels; move build tools to devDependencies; Portuguese README with license list | 4                                                   | page text                            | incognito run of the live link passes; README covers every page field                                        | Thu                  |
-| 8   | Video (≤ 3 min, journey ≤ 60 s on screen), project page                                                                         | 7                                                   | —                                    | badge shown                                                                                                  | Fri before 18h       |
-
-**What can run in parallel:**
-
-- From Sunday: 1a ∥ 2.
-- Then 3 ∥ 4.
-- Then 5 ∥ 6.
-
-The license check is a one-off in item 7, not a `verify` gate. `vp pm licenses list` only lists, so a gate would need a bespoke parser, and the dependency set is nearly frozen.
-
-**Mentoring:**
-
-- Mon 10–12: architecture, what "Validação" means, licenses.
-- Thu 19–21: pitch dry run.
-- Fri 18–21: final link check.
-
-Code freezes Thu 23h.
-
-## 6. Risks and decisions for the owner
-
-- **R1, licenses (9.4, 9.5, 13.5): not a blocker.** The edital bans copyleft _components employed in the Solution_ ("componente de terceiro nela empregado, incluindo bibliotecas, bases de dados, ativos gráficos…", 9.4; "vedado o emprego de componentes sob licença de reciprocidade obrigatória (copyleft)", 13.5), not the tools that build it. Every Solidity compiler is GPL-3.0, so a ban on build tools would rule out every D-8 entry; and solc's licence doesn't pass to the bytecode it outputs. Move the build tools to devDependencies so the shipped set is all permissive, and declare MPL lightningcss, LGPL libvips and GPL solc as unshipped build tooling. A mentor's confirmation on Monday is nice to have, not a gate on item 1a.
-- **R2, scope.** My recommendation: Medium tier plus redemption and the verifier. If the mentors weight the Hard tier, add the daily limit as one cap in `redeem`.
-- **R3, testnet or Pimlico outage during judging.** My recommendation: the workflow retry plus a visible "rede indisponível, tentando de novo" state, and the video recorded early.
-- **R4, owner actions before 1b and 3:**
-  - Generate `ISSUER_KEY` and add it with `PIX_WEBHOOK_SECRET` (`wrangler secret put`, `secrets.required`).
-  - Fund a deployer from a Base Sepolia faucet.
-- **R5, a mint step that fails after the bundler accepted the userOp.** The retry reverts on-chain with "already minted". My recommendation: treat that revert as success and read the hash from the `Transfer` log. Don't build a lease.
-- **R6, IP (13.8).** A top-3 finish assigns the rights to Glina, and the repo may have to go private. The owner should accept this knowingly.
+- **Video:** a pitch of 3 minutes or less, showing the journey with a timer.
+- **README:** in Portuguese, covering every field of the project page. That includes how to test, the fictional data, the AI-use declaration, and every third-party component with its licence.
+- **Licences:** everything shipped is permissive. Build tools sit in `devDependencies` and are declared as unshipped tooling. The edital bans copyleft components employed in the solution (9.4, 13.5), not the tools that build it.
