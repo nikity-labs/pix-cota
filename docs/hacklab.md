@@ -20,36 +20,49 @@ Sources: [Edital nº 01/2026](https://hacklabglina.com/assets/docs/Edital_Hackla
 
 Name; summary; video link; repo link; demo link; details (what it does, how to test it, technologies, tests run, limitations, fictional data, third-party components **with their licenses**); AI-use declaration (which tools, for what).
 
-## Licenses (9.5, 13.5)
+## Licenses (9.4, 9.5, 13.5)
 
-Permissive open-source licenses only, each declared. **No copyleft** (GPL, AGPL, LGPL and similar). Check every dependency, including smart-contract libraries.
+Every third-party component employed in the solution ("componente de terceiro nela empregado, incluindo bibliotecas, bases de dados, ativos gráficos e conteúdos gerados por ferramentas de inteligência artificial", 9.4) must be under a permissive licence and declared in the project details. Copyleft components are banned: "vedados os componentes sob licença de reciprocidade obrigatória (copyleft)" (9.5). Build tools that never ship, such as the Solidity compiler, are not components of the solution; declare them anyway. Glina may audit the licences before using a winning solution (13.5).
 
 ## Scoring (Anexo III)
 
-Five criteria, 0–20 each: Impacto, Criatividade, Validação, Relevância, Apresentação. Ties are broken in that order. **A Validação or Relevância average below 12 means the project is not ranked.** +10 points for the opening-live check-in (already secured; keep that person on the team).
+Five criteria, 0–20 each, averaged across judges. Ties are broken in this order. **A Validação or Relevância average below 12 means the project is not ranked.** +10 points for the opening-live check-in (already secured; keep that person on the team). What each one judges, verbatim:
+
+- **Impacto:** "Quanto impacto, em qualidade e quantidade, o projeto pode alcançar; se a solução resolve um problema grande ou pequeno; e se inspirará ou ajudará muitas ou poucas pessoas."
+- **Criatividade:** "Quão criativa e inovadora é a solução: se o projeto é uma novidade, que busca resolver o problema de um jeito nunca antes tentado, ou uma melhoria incremental sobre uma solução já existente."
+- **Validação:** "Se a solução é cientificamente viável, se entregará o que promete e se pode funcionar no mundo real."
+- **Relevância:** "Se o projeto responde ao desafio para o qual foi submetido; se a solução está completa ou ainda tem um longo caminho de desenvolvimento; se é tecnicamente viável; e quão amigável e usável é para o usuário."
+- **Apresentação:** "Quão bem a Equipe comunicou o projeto, em particular na página do projeto e no vídeo pitch de até 3 (três) minutos, e se contou com eficácia a história do projeto: desafio, solução e por que ela é importante."
 
 ## Intellectual property (13)
 
 Teams outside the top 3 grant Glina a non-exclusive license. Teams in the top 3 assign all rights to Glina exclusively and must make this repo private or transfer it to Glina if asked (13.8).
 
-## D-8 deliverables
+## D-8, verbatim (challenge document v3, pp. 22–24)
 
-Medium tier (the baseline):
+The challenge text itself, so no summary can drop a requirement. It wins over anything else in this repo except the edital.
 
-- Login by e-mail or passkey, with no recovery phrase shown.
-- Wallet created or connected in the background.
-- Simulated Pix (our own service) confirmed by an **idempotent** webhook: the same payment never mints twice.
-- The share is minted or transferred on a testnet.
-- A clear Portuguese message before **any** signature, saying exactly what is being authorized.
-- A final receipt: what was paid, how many shares were received, where to verify them.
-- The journey timed on video (≤ 60 s).
-- Tests for the failure cases: payment not confirmed, network unavailable, repeated webhook.
-- Show where the technology is invisible and where the user makes a conscious decision (for example, signing a redemption).
+> Para a cota ser mesmo do investidor, é ele quem precisa ter a carteira e assinar, mas o cliente típico tem 55 anos, usa iPhone e nunca vai instalar MetaMask nem guardar 12 palavras num papel. Seu desafio é simular a jornada completa: a pessoa entra com e-mail ou biometria, paga com Pix (simulado) e recebe a cota tokenizada na carteira em menos de 60 segundos, sem ver seed phrase, gás ou a palavra blockchain. Depois, o caminho de volta: um resgate assinado em português.
 
-Hard tier:
+Tags: Passkey, Carteira invisível, Pix simulado, Webhook, Liquidação atômica.
 
-- A smart account controlled by a passkey, with sponsored gas.
-- Access recovery through guardians, and a daily movement limit.
-- A redemption signed in Portuguese.
-- A verifier that releases payment from a simulated custody account only after deterministically validating the contract's events (redemption signed by the right holder, holder eligible, current share value), with idempotent ordering and an audit trail.
-- Beyond that: **atomic settlement** (shares and payment change hands in the same transaction or not at all), with concurrency and invariant tests.
+**Como poderíamos…** fazer alguém pagar com Pix e receber a cota tokenizada em menos de 60 segundos, com login por e-mail ou biometria, sem nunca ver termos técnicos?
+
+**O problema.** A infraestrutura Web3 costuma expor detalhes importantes para engenheiros e confusos para usuários comuns. Para ter uma cota tokenizada de verdade, a pessoa precisa de uma carteira. Criar a carteira, guardar uma frase de 12 palavras, pagar gás e assinar mensagens técnicas cria uma barreira alta, e o cliente típico, que tem 55 anos, usa iPhone e nunca instalou nada de cripto, para no primeiro passo. São duas exigências que puxam em direções opostas. A cota precisa ser da pessoa, controlada por ela, e a experiência precisa parecer um app financeiro comum. Cada termo técnico que aparece na tela é um ponto de abandono.
+
+**Sua missão.** Construir uma jornada de até 60 segundos: login simples, pagamento simulado via Pix, criação ou uso de carteira em segundo plano, recebimento da cota na rede de teste e recibo final, mantendo o controle nas mãos do usuário. Publique um contrato de cotas em rede de teste e simule o Pix com um serviço próprio que confirma o pagamento por webhook, com usuários fictícios e casos de falha. Meça o tempo da jornada e mostre onde a tecnologia fica invisível e onde o usuário precisa tomar uma decisão consciente, como assinar um resgate.
+
+**O que é esperado na solução.**
+
+- Login por e-mail, passkey ou mecanismo equivalente, sem frase de recuperação visível.
+- Carteira criada ou conectada em segundo plano, sem que o usuário precise entender o que é uma carteira.
+- Pix simulado confirmado por webhook idempotente (o mesmo pagamento nunca emite cotas duas vezes) e cota emitida ou transferida na rede de teste em seguida.
+- Mensagem legível, em português, antes de qualquer assinatura, dizendo exatamente o que está sendo autorizado.
+- Recibo final com o que foi pago, quantas cotas foram recebidas e onde conferir, com a jornada cronometrada em vídeo.
+- Testes dos casos de falha (pagamento não confirmado, rede indisponível, webhook repetido) e, no nível difícil, recuperação de acesso, limites, a ponte com a conta de custódia (pagamento só sai após validação on-chain) e liquidação atômica com testes de concorrência.
+
+**Níveis de solução.**
+
+- **Fácil, explorar:** Protótipo da jornada inteira mostrando onde a tecnologia fica invisível e onde o usuário toma uma decisão consciente, com o tempo estimado de cada passo.
+- **Médio, construir:** Fluxo funcional em rede de teste: login com e-mail ou passkey, carteira criada em segundo plano, Pix simulado confirmado por webhook idempotente, cota emitida e recibo, com vídeo cronometrado e testes dos casos de falha.
+- **Difícil, ir além:** Conta inteligente com passkey, gás patrocinado, recuperação de acesso por guardiões e limite diário de movimentação. E a ponte com o dinheiro fora da blockchain: um serviço verificador que só libera o pagamento de um resgate em uma conta de custódia simulada depois de validar, de forma determinística, os eventos do contrato (resgate assinado pelo cotista certo, cotista elegível, valor da cota vigente), com ordem idempotente e trilha de auditoria. Para ir mais além ainda, liquidação atômica: cotas e pagamento trocam de mãos na mesma transação ou nada acontece, com testes de concorrência e invariantes.
