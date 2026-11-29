@@ -37,3 +37,18 @@ test("the production build is compiled by the React Compiler", () => {
   // Compiled components cache with this sentinel; without the compiler only React's own chunk has it.
   expect(readFileSync(`${dir}/${chunk}`, "utf8")).toContain("react.memo_cache_sentinel");
 });
+
+test("a failing wallet breaks only its card, not creating an order", async ({ page }) => {
+  await page.route("**/api/wallet", (route) =>
+    route.fulfill({ status: 500, json: { error: "Erro inesperado. Tente novamente." } }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Entrar como demonstração" }).click();
+
+  await page.getByRole("button", { name: "Criar pedido de R$ 100,00" }).click();
+  await expect(page.getByRole("list", { name: "Pedidos" })).toContainText("R$ 100,00");
+  // useQuery retries three times before it reports the error.
+  await expect(page.getByRole("alert")).toHaveText("Erro inesperado. Tente novamente.", {
+    timeout: 15_000,
+  });
+});
