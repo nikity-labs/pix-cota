@@ -1,47 +1,39 @@
 import { sValidator } from "@hono/standard-validator";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
+import { maxInvestmentCents } from "../shared/fund";
 import { createAuth, type SessionUser } from "./auth";
 import { createDb } from "./db";
 import { orders } from "./db/schema";
+import { pix, simulatePix } from "./pix";
+import { issuerConfigured, startSubscription } from "./subscription";
+export { SubscribeOrder } from "./subscription";
 // Loaded on first use. A static import crashes the Workers Vitest runner at startup ("require is
 // not defined", from the CommonJS semver inside @zerodev/sdk), and keeps ZeroDev off cold starts.
 const wallet = () => import("./wallet");
+const elapsed = (start: Date | null, end: Date | null) =>
+  start && end ? Math.max(0, end.getTime() - start.getTime()) : null;
 
-type AppEnv = { Bindings: Env; Variables: { user: SessionUser } };
+type AppEnv = { Bindings: Env; Variables: { user: SessionUser; signedInAt: Date } };
 
 // Router guards only hide screens; every data route checks the session here.
 const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   const session = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   if (!session) throw new HTTPException(401, { message: "Faça login para continuar." });
   c.set("user", session.user);
+  c.set("signedInAt", session.session.createdAt);
   await next();
 });
 
 const app = new Hono<AppEnv>()
   .basePath("/api")
+  .route("/pix", pix)
   .on(["GET", "POST"], "/auth/*", (c) => createAuth(c.env).handler(c.req.raw))
-  // Pimlico bundler + paymaster for Base Sepolia. The key stays server-side, as Pimlico advises:
-  // https://docs.pimlico.io/guides/how-to/security/protect-api-keys
-  .post("/bundler", requireUser, async (c) => {
-    const res = await fetch(
-      `https://api.pimlico.io/v2/base-sepolia/rpc?apikey=${c.env.PIMLICO_API_KEY}`,
-      { method: "POST", headers: { "content-type": "application/json" }, body: c.req.raw.body },
-    );
-    return new Response(res.body, {
-      status: res.status,
-      headers: { "content-type": "application/json" },
-    });
-  })
   .get("/wallet", requireUser, async (c) =>
     c.json(await (await wallet()).getWallet(c.env, c.var.user.id), 200),
-  )
-  // Spike scaffolding: proves the demo key signs. Replaced by the real purchase and redemption.
-  .post("/wallet/test-transaction", requireUser, async (c) =>
-    c.json({ hash: await (await wallet()).sendDemoTestTransaction(c.env, c.var.user.id) }, 200),
   )
   .get("/orders", requireUser, async (c) => {
     const rows = await createDb(c.env.DB)
@@ -54,15 +46,81 @@ const app = new Hono<AppEnv>()
   .post(
     "/orders",
     requireUser,
-    sValidator("json", z.object({ amountCents: z.int().positive().max(1_000_000) })),
+    sValidator("json", z.object({ amountCents: z.int().positive().max(maxInvestmentCents) })),
     async (c) => {
       const [row] = await createDb(c.env.DB)
         .insert(orders)
-        .values({ userId: c.var.user.id, amountCents: c.req.valid("json").amountCents })
+        .values({
+          userId: c.var.user.id,
+          signedInAt: c.var.signedInAt,
+          amountCents: c.req.valid("json").amountCents,
+        })
         .returning();
       return c.json(row, 201);
     },
-  );
+  )
+  .post("/orders/:id/simulate-pix", requireUser, async (c) => {
+    const order = await createDb(c.env.DB)
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, c.req.param("id")), eq(orders.userId, c.var.user.id)))
+      .get();
+    if (!order) return c.json({ error: "Pedido não encontrado." }, 404);
+    const confirmed = await simulatePix(c.env, {
+      chargeId: order.id,
+      amountCents: order.amountCents,
+    });
+    if (!confirmed) return c.json({ error: "Falha ao confirmar o Pix simulado." }, 500);
+    return c.json(confirmed, 200);
+  })
+  .post("/orders/:id/issue", requireUser, async (c) => {
+    const order = await createDb(c.env.DB)
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, c.req.param("id")), eq(orders.userId, c.var.user.id)))
+      .get();
+    if (!order) return c.json({ error: "Pedido não encontrado." }, 404);
+    if (!order.pixPaidAt) return c.json({ error: "O Pix ainda não foi confirmado." }, 409);
+    if (!order.shareTxHash) {
+      if (!issuerConfigured(c.env))
+        return c.json({ error: "Emissão indisponível. Seu Pix continua confirmado." }, 503);
+      await startSubscription(c.env, order.id, true);
+    }
+    return c.json({ accepted: true }, 200);
+  })
+  .get("/receipts/:id", async (c) => {
+    // Sharing the random order ID grants access to the confirmed receipt projection only.
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return c.json({ error: "Comprovante não encontrado." }, 404);
+    const order = await createDb(c.env.DB)
+      .select({
+        amountCents: orders.amountCents,
+        sharePriceCents: orders.sharePriceCents,
+        shareTxHash: orders.shareTxHash,
+        signedInAt: orders.signedInAt,
+        createdAt: orders.createdAt,
+        pixPaidAt: orders.pixPaidAt,
+        issuedAt: orders.issuedAt,
+      })
+      .from(orders)
+      .where(and(eq(orders.id, id.data), isNotNull(orders.shareTxHash)))
+      .get();
+    if (!order?.shareTxHash || !order.pixPaidAt)
+      return c.json({ error: "Comprovante não encontrado." }, 404);
+    c.header("X-Robots-Tag", "noindex");
+    return c.json(
+      {
+        amountCents: order.amountCents,
+        sharePriceCents: order.sharePriceCents,
+        shareTxHash: order.shareTxHash,
+        choiceMs: elapsed(order.signedInAt, order.createdAt),
+        paymentMs: elapsed(order.createdAt, order.pixPaidAt),
+        issuanceMs: elapsed(order.pixPaidAt, order.issuedAt),
+        totalMs: elapsed(order.signedInAt, order.issuedAt),
+      },
+      200,
+    );
+  });
 
 app.notFound((c) => c.json({ error: "Rota não encontrada." }, 404));
 

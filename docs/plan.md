@@ -6,7 +6,7 @@ The best version of this entry we can imagine, described as it will be when fini
 
 D-8's typical client "tem 55 anos, usa iPhone e nunca vai instalar MetaMask nem guardar 12 palavras num papel". In the challenge's own words, "cada termo técnico que aparece na tela é um ponto de abandono".
 
-So the investor never sees a seed phrase, gas, the word blockchain, a wallet address or any other technical term. The app reads like an ordinary banking app on an iPhone in Safari: system fonts, large plain Portuguese, one decision per screen. Technical detail appears only in the judges' panel.
+So the investor never sees a seed phrase, gas, the word blockchain, a wallet address or any other technical term. The app reads like an ordinary banking app on an iPhone in Safari: system fonts, large plain Portuguese, one decision per screen. The receipt and judges' panel provide an optional link to verify the transaction.
 
 ## How it scores (Anexo III)
 
@@ -23,23 +23,21 @@ So the investor never sees a seed phrase, gas, the word blockchain, a wallet add
 1. **Sign in.** "Entrar como demonstração" signs in with one tap and asks for no data. The passkey route is "Criar conta com passkey" or "Entrar com passkey". A plain line before each passkey prompt says what it does and doesn't authorise. There is no recovery phrase and no wallet setup screen.
 2. **Choose.** One fund, "Fundo Exemplo (fictício)", with its current share price. Before paying, the screen shows the amount, how many shares it buys and the price.
 3. **Pay.** A simulated Pix charge that looks like a real one: a QR code and a copia-e-cola code. Their payload is clearly fictional, so no real bank app can pay it. A "Pagar (simulado)" button plays the bank, paying from a fictional user's CPF.
-4. **Receipt.** It shows:
-   - the amount paid and the shares received;
-   - the time of each step and the total time from sign-in;
-   - "Conferir", a public receipt anyone can use to verify the purchase. It is offered for a third party to check, not as a screen the investor needs.
+4. **Issuance and receipt.** After the Pix is confirmed, show "Pix confirmado" and explain that the shares are being issued. When issuance is confirmed, show "Aplicação concluída" with the receipt immediately below it. It shows the amount paid, the shares received and "Conferir no BaseScan". A separate public receipt remains available by URL for third-party verification. Its optional "Tempos da demonstração" section provides the duration of each step and the total from sign-in for judging and the video.
 5. **My investment.** The balance and its value, read from the shares themselves, not from our database.
-6. **Redeem.** First, a plain authorisation of exactly what gets signed: the number of shares, the price, the total, the account the money goes to, and that it costs nothing. Then the passkey signs. For a demo account, the server signs after the same confirmation. The reais arrive by Pix, and a timed receipt closes it.
+6. **Redeem.** First, a plain authorisation of exactly what gets signed: the number of shares, the price, the total, the account the money goes to, and that it costs nothing. Then the passkey signs. For a demo account, the server signs after the same confirmation. The reais arrive by Pix, and a receipt closes it. The timings are available to judges.
 7. **Protect access.** "Adicionar uma pessoa de confiança" names a guardian.
    - **Lost phone:** on a new phone, "Recuperar acesso" creates a new passkey and a recovery link to send to the guardian. The guardian opens it in their own account and approves. The wallet then belongs to the new passkey and account, shares included.
    - **Everyday device changes** need none of this, because passkeys sync through iCloud and Google.
    - **Where it's shown:** in the video, on two phones. A judge can try it with two browser profiles.
 
-Each step is labelled either _automático_ (the technology works out of sight) or _sua decisão_ (a conscious decision by the user), with its time.
+The judges' panel and the presentation show which steps are _automático_ (the technology works out of sight) or _sua decisão_ (a conscious decision by the user), with their times.
 
 ## What a judge can check without trusting us
 
 Each order and redemption has a "Para avaliadores" panel. It shows:
 
+- a link to the timing details for the operation;
 - the webhook log and the verifier's audit trail;
 - every transaction, the contracts and the wallet address, with explorer links;
 - three buttons that trigger the named failure cases live, each with its Portuguese outcome:
@@ -126,14 +124,14 @@ Work top-down. Nothing lower starts while something above it is broken.
 **Must work to be ranked** (the Validação/Relevância floor and the disqualifiers):
 
 1. The checklist above, plus the persona rule on every investor screen. That includes removing the wallet address from today's screen.
-2. The purchase journey: choose → simulated Pix → idempotent webhook → `subscribe` on Base Sepolia → timed receipt.
+2. The purchase journey: choose → simulated Pix → idempotent webhook → `subscribe` on Base Sepolia → receipt, with timings available for judging.
 3. The three named failure cases, tested, each with its Portuguese state.
 4. The README and project page, with licences and AI use.
 5. The timed pitch video.
 
 **Then by score gained per effort:**
 
-6. The _automático_ / _sua decisão_ labels and per-step times.
+6. The _automático_ / _sua decisão_ labels alongside per-step times for judging.
 7. The judges' panel with its failure buttons.
 8. Redemption: plain authorisation, passkey signature, and a receipt.
 9. The verifier, the custody account and the audit trail.

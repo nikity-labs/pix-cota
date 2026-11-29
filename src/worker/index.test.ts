@@ -1,10 +1,26 @@
-import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import {
+  createExecutionContext,
+  introspectWorkflowInstance,
+  waitOnExecutionContext,
+} from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { http, HttpResponse } from "msw";
 import { Base64, CoseKey, P256 } from "ox";
+import {
+  encodeAbiParameters,
+  encodeEventTopics,
+  keccak256,
+  parseAbi,
+  stringToHex,
+  toHex,
+} from "viem";
 import { z } from "zod";
 import app from "./index";
+import { simulatePix } from "./pix";
+import { createDb } from "./db";
+import { orders } from "./db/schema";
+import { eq } from "drizzle-orm";
 import { network } from "./test/setup";
 
 const host = "localhost:5173";
@@ -44,7 +60,56 @@ describe("orders API", () => {
     expect(created.status).toBe(201);
 
     const list = await call("/api/orders", { headers: { cookie } });
-    expect(await list.json()).toMatchObject([{ amountCents: 10_000 }]);
+    expect(await list.json()).toMatchObject([
+      { amountCents: 10_000, sharePriceCents: 10_000, pixPaidAt: null },
+    ]);
+  });
+
+  it("confirms the same Pix once and rejects untrusted or mismatched confirmations", async () => {
+    const { cookie } = await demoSignIn();
+    const created = await call("/api/orders", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ amountCents: 2_500 }),
+    });
+    expect(created.status).toBe(201);
+    const { id } = z.object({ id: z.uuid() }).parse(await created.json());
+    const path = `/api/orders/${id}/simulate-pix`;
+    const issuance = `/api/orders/${id}/issue`;
+    const other = await demoSignIn();
+    expect((await call(path, { method: "POST" })).status).toBe(401);
+    expect((await call(path, { method: "POST", headers: other })).status).toBe(404);
+    expect((await call(issuance, { method: "POST", headers: other })).status).toBe(404);
+    expect((await call(issuance, { method: "POST", headers: { cookie } })).status).toBe(409);
+    expect(
+      (
+        await call("/api/pix/webhook", {
+          method: "POST",
+          headers: { "x-pix-signature": `0x${"00".repeat(32)}` },
+          body: JSON.stringify({ chargeId: id, amountCents: 2_500 }),
+        })
+      ).status,
+    ).toBe(401);
+    expect((await call("/api/pix/webhook", { method: "POST", body: "0".repeat(513) })).status).toBe(
+      413,
+    );
+    expect(await simulatePix(env, { chargeId: id, amountCents: 1 })).toBeNull();
+
+    const list = async () => (await call("/api/orders", { headers: { cookie } })).json();
+    expect(await list()).toMatchObject([{ id, pixPaidAt: null }]);
+    const results = await Promise.all([
+      call(path, { method: "POST", headers: { cookie } }),
+      call(path, { method: "POST", headers: { cookie } }),
+    ]);
+    expect(results.map((res) => res.status)).toEqual([200, 200]);
+    const paid = await list();
+    expect(paid).toMatchObject([{ id, amountCents: 2_500, pixPaidAt: expect.any(String) }]);
+    const [first, second] = await Promise.all(results.map((res) => res.json()));
+    expect(first).toMatchObject({ pixPaidAt: expect.any(String) });
+    expect(second).toEqual(first);
+    expect((await call(path, { method: "POST", headers: { cookie } })).status).toBe(200);
+    expect((await call(issuance, { method: "POST", headers: { cookie } })).status).toBe(503);
+    expect(await list()).toEqual(paid);
   });
 
   it("returns a typed 400 for bad input", async () => {
@@ -65,36 +130,98 @@ describe("orders API", () => {
   });
 });
 
-describe("bundler proxy", () => {
-  it("rejects requests without a session", async () => {
-    const res = await call("/api/bundler", { method: "POST", body: "{}" });
-    expect(res.status).toBe(401);
-  });
-
-  it("forwards JSON-RPC to Pimlico on Base Sepolia with the server-held key", async () => {
-    let apikey: string | null = null;
-    network.use(
-      http.post("https://api.pimlico.io/v2/base-sepolia/rpc", async ({ request }) => {
-        apikey = new URL(request.url).searchParams.get("apikey");
-        return HttpResponse.json({ jsonrpc: "2.0", id: 1, result: await request.json() });
-      }),
-    );
-    const { cookie } = await demoSignIn();
-    const body = { jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] };
-    const res = await call("/api/bundler", {
-      method: "POST",
-      headers: { cookie, "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ jsonrpc: "2.0", id: 1, result: body });
-    expect(apikey).toBe("test-pimlico");
-  });
-});
-
 // Base Sepolia RPC as ZeroDev's SDK uses it to build an account: the chain id, and the EntryPoint's
 // getSenderAddress, which reverts with the account's address.
 const walletAddress = "0x1111111111111111111111111111111111111111";
+
+it("reconciles an issued Pix from its original transaction after an RPC failure", async () => {
+  const contract = "0x2222222222222222222222222222222222222222";
+  const tx = `0x${"ab".repeat(32)}`;
+  const { cookie } = await demoSignIn();
+  const created = await call("/api/orders", {
+    method: "POST",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ amountCents: 2_500 }),
+  });
+  const { id } = z.object({ id: z.uuid() }).parse(await created.json());
+  const receiptPath = `/api/receipts/${id}`;
+  expect((await call(receiptPath)).status).toBe(404);
+  // Simulate a restart after persisting the recipient and submitting the UserOperation.
+  await createDb(env.DB)
+    .update(orders)
+    .set({ shareContract: contract, shareHolder: walletAddress })
+    .where(eq(orders.id, id));
+
+  const eventAbi = parseAbi([
+    "event Subscribed(bytes32 indexed paymentId, address indexed holder, uint256 units)",
+  ]);
+  const topics = encodeEventTopics({
+    abi: eventAbi,
+    eventName: "Subscribed",
+    args: { paymentId: keccak256(stringToHex(id)), holder: walletAddress },
+  });
+  let unavailable = true;
+  network.use(
+    http.post("https://sepolia.base.org/", async ({ request }) => {
+      const rpc = z.object({ id: z.number(), method: z.string() }).parse(await request.json());
+      if (unavailable) {
+        unavailable = false;
+        return HttpResponse.json({
+          jsonrpc: "2.0",
+          id: rpc.id,
+          error: { code: -32000, message: "temporarily unavailable" },
+        });
+      }
+      if (rpc.method === "eth_call")
+        return HttpResponse.json({ jsonrpc: "2.0", id: rpc.id, result: toHex(42n, { size: 32 }) });
+      if (rpc.method === "eth_blockNumber")
+        return HttpResponse.json({ jsonrpc: "2.0", id: rpc.id, result: "0x2b" });
+      expect(rpc.method).toBe("eth_getLogs");
+      const log = {
+        address: contract,
+        topics,
+        data: encodeAbiParameters([{ type: "uint256" }], [2_500n]),
+        blockNumber: "0x2a",
+        blockHash: tx,
+        transactionHash: tx,
+        transactionIndex: "0x0",
+        logIndex: "0x0",
+        removed: false,
+      };
+      return HttpResponse.json({ jsonrpc: "2.0", id: rpc.id, result: [log] });
+    }),
+  );
+
+  const instance = await introspectWorkflowInstance(env.SUBSCRIPTIONS, id);
+  try {
+    await instance.modify((m) => m.disableRetryDelays());
+    const bindings = {
+      ...env,
+      FUND_SHARE_ADDRESS: contract,
+      ISSUER_PRIVATE_KEY: `0x${"12".repeat(32)}`,
+    };
+    const payment = { chargeId: id, amountCents: 2_500 };
+    expect(await simulatePix(bindings, payment)).toBeTruthy();
+    expect(await simulatePix(bindings, payment)).toBeTruthy();
+    await instance.waitForStatus("complete");
+    const list = await call("/api/orders", { headers: { cookie } });
+    expect(await list.json()).toMatchObject([{ id, shareHolder: walletAddress, shareTxHash: tx }]);
+    const receipt = await call(receiptPath);
+    expect(receipt.status).toBe(200);
+    expect(await receipt.json()).toEqual({
+      amountCents: 2_500,
+      sharePriceCents: 10_000,
+      shareTxHash: tx,
+      choiceMs: expect.any(Number),
+      paymentMs: expect.any(Number),
+      issuanceMs: expect.any(Number),
+      totalMs: expect.any(Number),
+    });
+  } finally {
+    await instance.dispose();
+  }
+}, 30_000);
+
 function mockChain() {
   network.use(
     http.post("https://sepolia.base.org/", async ({ request }) => {
@@ -125,7 +252,6 @@ describe("wallet API", () => {
 
   it("rejects requests without a session", async () => {
     expect((await call("/api/wallet")).status).toBe(401);
-    expect((await call("/api/wallet/test-transaction", { method: "POST" })).status).toBe(401);
   });
 
   it("gives a demo user one server-signed wallet, its key encrypted", async () => {
@@ -161,11 +287,6 @@ describe("wallet API", () => {
 
     const wallet = await call("/api/wallet", { headers: { cookie } });
     expect(await wallet.json()).toEqual({ address: walletAddress, owner: "passkey" });
-    const sign = await call("/api/wallet/test-transaction", {
-      method: "POST",
-      headers: { cookie },
-    });
-    expect(sign.status).toBe(409);
   });
 });
 

@@ -25,5 +25,11 @@
     "allowUnreachableCode": false,
     "allowUnusedLabels": false
   },
-  "include": ["vite.config.ts", "drizzle.config.ts", "playwright.config.ts", "e2e"]
+  "include": [
+    "vite.config.ts",
+    "drizzle.config.ts",
+    "hardhat.config.ts",
+    "playwright.config.ts",
+    "e2e"
+  ]
 }
