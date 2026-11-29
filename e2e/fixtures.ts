@@ -9,7 +9,11 @@ export const test = base.extend<{ reset: void }, { server: TestHarness }>({
         workers: [
           {
             configPath: "./dist/pix_cota/wrangler.json",
-            secrets: { BETTER_AUTH_SECRET: "e2e-Qm9xV3JpdGVyLXBpeC1jb3RhLXNrZWxldG9u" },
+            // Every secret the journey needs: locally .dev.vars would hide a missing one, CI has none.
+            secrets: {
+              BETTER_AUTH_SECRET: "e2e-Qm9xV3JpdGVyLXBpeC1jb3RhLXNrZWxldG9u",
+              WALLET_KEY_SECRET: "ZTJlLXdhbGxldC1rZXktMzItYnl0ZXMtbG9uZyEhISE=",
+            },
           },
         ],
       });
