@@ -1,6 +1,6 @@
 # pix-cota
 
-Hackathon entry for Hacklab Glina 2026, challenge D-8: Pix to tokenized share in under 60 seconds. The spec (rules, disqualifiers, deliverables): [docs/hacklab.md](docs/hacklab.md). Deadline: Fri 2026-12-04 23h59 Brasília.
+Hackathon entry for Hacklab Glina 2026, challenge D-8: Pix to tokenized share in under 60 seconds. The spec (rules, disqualifiers, deliverables): [docs/hacklab.md](docs/hacklab.md). Deadline: Fri 2026-12-04 23h59 Brasília. The plan, with work items to claim: [docs/plan.md](docs/plan.md).
 
 ## Extreme simplicity
 
