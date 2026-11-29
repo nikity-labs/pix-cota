@@ -32,7 +32,11 @@ export default defineConfig({
       ];
       // lazyPlugins returns undefined when skipping; its type clashes with exactOptionalPropertyTypes.
     }) ?? [],
-  fmt: { ignorePatterns: [...generated, "migrations/meta/**"] },
+  fmt: {
+    endOfLine: process.platform === "win32" ? "crlf" : "lf",
+    // On Windows Git may check out the CLAUDE.md symlink as a plain-text path.
+    ignorePatterns: [...generated, "migrations/meta/**", "CLAUDE.md"],
+  },
   lint: {
     ignorePatterns: generated,
     plugins: ["oxc", "typescript", "unicorn", "react", "import"],
@@ -83,6 +87,8 @@ export default defineConfig({
                 bindings: {
                   BETTER_AUTH_SECRET: "test-Zk3Qp9sLx2Vb7Nw4Rt8Yc1Hd6Gm5Jf0A",
                   PIMLICO_API_KEY: "test-pimlico",
+                  ISSUER_PRIVATE_KEY: "",
+                  FUND_SHARE_ADDRESS: "",
                   WALLET_KEY_SECRET: "dGVzdC13YWxsZXQta2V5LTMyLWJ5dGVzLWxvbmchISE=",
                   TEST_MIGRATIONS: await readD1Migrations("./migrations"),
                 },
@@ -124,7 +130,13 @@ export default defineConfig({
       },
       // Browser journey against the production build.
       e2e: { command: ["vp build", "vp exec playwright test"], cache: false },
-      verify: ["vp exec wrangler types --check", "vp check", "vp exec tsc -b", "vp test"],
+      verify: [
+        "vp exec wrangler types --check",
+        "vp check",
+        "vp exec tsc -b",
+        "vp test",
+        "vp exec hardhat test solidity",
+      ],
     },
   },
 });

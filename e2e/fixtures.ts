@@ -13,6 +13,9 @@ export const test = base.extend<{ reset: void }, { server: TestHarness }>({
             secrets: {
               BETTER_AUTH_SECRET: "e2e-Qm9xV3JpdGVyLXBpeC1jb3RhLXNrZWxldG9u",
               WALLET_KEY_SECRET: "ZTJlLXdhbGxldC1rZXktMzItYnl0ZXMtbG9uZyEhISE=",
+              PIMLICO_API_KEY: "test-pimlico",
+              ISSUER_PRIVATE_KEY: "",
+              FUND_SHARE_ADDRESS: "",
             },
           },
         ],

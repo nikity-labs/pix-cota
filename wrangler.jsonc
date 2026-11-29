@@ -15,7 +15,22 @@
     "run_worker_first": ["/api", "/api/*"],
   },
   "routes": [{ "pattern": "pix-cota.luizfneves.com", "custom_domain": true }],
-  "secrets": { "required": ["BETTER_AUTH_SECRET", "PIMLICO_API_KEY", "WALLET_KEY_SECRET"] },
+  "secrets": {
+    "required": [
+      "BETTER_AUTH_SECRET",
+      "PIMLICO_API_KEY",
+      "WALLET_KEY_SECRET",
+      "ISSUER_PRIVATE_KEY",
+      "FUND_SHARE_ADDRESS",
+    ],
+  },
+  "workflows": [
+    {
+      "binding": "SUBSCRIPTIONS",
+      "name": "pix-cota-subscriptions",
+      "class_name": "SubscribeOrder",
+    },
+  ],
   "d1_databases": [
     {
       "binding": "DB",

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import type { Address } from "viem";
+import { sharePriceCents } from "../../shared/fund";
 import { user } from "./auth-schema";
 
 export * from "./auth-schema";
@@ -15,6 +16,13 @@ export const orders = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     amountCents: integer("amount_cents").notNull(),
+    sharePriceCents: integer("share_price_cents").notNull().default(sharePriceCents),
+    pixPaidAt: integer("pix_paid_at", { mode: "timestamp_ms" }),
+    shareHolder: text("share_holder").$type<Address>(),
+    shareContract: text("share_contract").$type<Address>(),
+    shareTxHash: text("share_tx_hash"),
+    signedInAt: integer("signed_in_at", { mode: "timestamp_ms" }),
+    issuedAt: integer("issued_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),

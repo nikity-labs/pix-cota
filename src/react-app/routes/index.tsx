@@ -39,10 +39,14 @@ function Home() {
       <Button size="lg" disabled={login.isPending} onClick={() => login.mutate("anonymous")}>
         Entrar como demonstração
       </Button>
+      <p id="passkey-help" className="text-muted-foreground text-sm">
+        Use a biometria ou o código do seu aparelho para confirmar o acesso à sua conta.
+      </p>
       <Button
         size="lg"
         variant="outline"
         disabled={login.isPending}
+        aria-describedby="passkey-help"
         onClick={() => login.mutate("passkey")}
       >
         Entrar com passkey
@@ -51,6 +55,7 @@ function Home() {
         size="lg"
         variant="ghost"
         disabled={login.isPending}
+        aria-describedby="passkey-help"
         onClick={() => login.mutate("new-passkey")}
       >
         Criar conta com passkey
