@@ -14,9 +14,17 @@ function Home() {
   const router = useRouter();
   const { queryClient } = Route.useRouteContext();
   const login = useMutation({
-    mutationFn: async (method: "passkey" | "anonymous") => {
-      const { error } = await authClient.signIn[method]();
+    mutationFn: async (method: "passkey" | "anonymous" | "new-passkey") => {
+      const { error } = await authClient.signIn[method === "passkey" ? "passkey" : "anonymous"]();
       if (error) throw new Error(error.message ?? "Falha ao entrar.");
+      if (method !== "new-passkey") return;
+      // A new account is a fresh session that registers a passkey (better-auth's plugin requires a
+      // session); the passkey then owns the account's wallet from creation.
+      const added = await authClient.passkey.addPasskey();
+      if (added.error) {
+        await authClient.signOut();
+        throw new Error(added.error.message ?? "Falha ao criar a passkey.");
+      }
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
@@ -38,6 +46,14 @@ function Home() {
         onClick={() => login.mutate("passkey")}
       >
         Entrar com passkey
+      </Button>
+      <Button
+        size="lg"
+        variant="ghost"
+        disabled={login.isPending}
+        onClick={() => login.mutate("new-passkey")}
+      >
+        Criar conta com passkey
       </Button>
       {login.error && <p role="alert">{login.error.message}</p>}
     </>
