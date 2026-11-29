@@ -1,6 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { http, HttpResponse } from "msw";
 import { Base64, CoseKey, P256 } from "ox";
 import { z } from "zod";
@@ -119,6 +119,10 @@ function mockChain() {
 }
 
 describe("wallet API", () => {
+  // The Worker imports ./wallet (ZeroDev) lazily; pay that cold import once here, not inside a
+  // test's 5 s budget, where it timed out on a cold CI runner.
+  beforeAll(() => import("./wallet"), 30_000);
+
   it("rejects requests without a session", async () => {
     expect((await call("/api/wallet")).status).toBe(401);
     expect((await call("/api/wallet/test-transaction", { method: "POST" })).status).toBe(401);
