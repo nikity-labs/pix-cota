@@ -2,6 +2,8 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { http, HttpResponse } from "msw";
+import { Base64, CoseKey, P256 } from "ox";
+import { z } from "zod";
 import app from "./index";
 import { network } from "./test/setup";
 
@@ -87,6 +89,79 @@ describe("bundler proxy", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ jsonrpc: "2.0", id: 1, result: body });
     expect(apikey).toBe("test-pimlico");
+  });
+});
+
+// Base Sepolia RPC as ZeroDev's SDK uses it to build an account: the chain id, and the EntryPoint's
+// getSenderAddress, which reverts with the account's address.
+const walletAddress = "0x1111111111111111111111111111111111111111";
+function mockChain() {
+  network.use(
+    http.post("https://sepolia.base.org/", async ({ request }) => {
+      const { id, method } = z
+        .object({ id: z.number(), method: z.string() })
+        .parse(await request.json());
+      if (method === "eth_chainId")
+        return HttpResponse.json({ jsonrpc: "2.0", id, result: "0x14a34" });
+      if (method === "eth_call")
+        return HttpResponse.json({
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: 3,
+            message: "execution reverted",
+            data: `0x6ca7b806${walletAddress.slice(2).padStart(64, "0")}`,
+          },
+        });
+      throw new Error(`unexpected RPC ${method}`);
+    }),
+  );
+}
+
+describe("wallet API", () => {
+  it("rejects requests without a session", async () => {
+    expect((await call("/api/wallet")).status).toBe(401);
+    expect((await call("/api/wallet/test-transaction", { method: "POST" })).status).toBe(401);
+  });
+
+  it("gives a demo user one server-signed wallet, its key encrypted", async () => {
+    mockChain();
+    const { cookie } = await demoSignIn();
+    const first = await call("/api/wallet", { headers: { cookie } });
+    expect(await first.json()).toEqual({ address: walletAddress, owner: "demo" });
+    const again = await call("/api/wallet", { headers: { cookie } });
+    expect(await again.json()).toEqual({ address: walletAddress, owner: "demo" });
+
+    const session = await call("/api/auth/get-session", { headers: { cookie } });
+    const { user } = await session.json<{ user: { id: string } }>();
+    const row = await env.DB.prepare("select demo_key from wallets where user_id = ?")
+      .bind(user.id)
+      .first<{ demo_key: string }>();
+    // iv + 32-byte key + GCM tag; not the raw hex key.
+    expect(Base64.toBytes(row?.demo_key ?? "")).toHaveLength(12 + 32 + 16);
+  });
+
+  it("gives an account that already has a passkey a passkey-owned wallet, never signed by us", async () => {
+    mockChain();
+    const { cookie } = await demoSignIn();
+    const session = await call("/api/auth/get-session", { headers: { cookie } });
+    const { user } = await session.json<{ user: { id: string } }>();
+    const coseKey = CoseKey.fromPublicKey(
+      P256.getPublicKey({ privateKey: P256.randomPrivateKey() }),
+    );
+    await env.DB.prepare(
+      "insert into passkey (id, user_id, credential_id, public_key, counter, device_type, backed_up) values ('pk', ?, 'Y3JlZA', ?, 0, 'singleDevice', 0)",
+    )
+      .bind(user.id, Base64.fromHex(coseKey))
+      .run();
+
+    const wallet = await call("/api/wallet", { headers: { cookie } });
+    expect(await wallet.json()).toEqual({ address: walletAddress, owner: "passkey" });
+    const sign = await call("/api/wallet/test-transaction", {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(sign.status).toBe(409);
   });
 });
 

@@ -218,6 +218,18 @@ importers:
       '@tanstack/react-router':
         specifier: ^1.170.46
         version: 1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@zerodev/ecdsa-validator':
+        specifier: 5.4.9
+        version: 5.4.9(@zerodev/sdk@5.5.12(viem@2.58.8(typescript@7.0.2)(zod@4.6.7)))(viem@2.58.8(typescript@7.0.2)(zod@4.6.7))
+      '@zerodev/passkey-validator':
+        specifier: 5.6.1
+        version: 5.6.1(@zerodev/sdk@5.5.12(viem@2.58.8(typescript@7.0.2)(zod@4.6.7)))(@zerodev/webauthn-key@5.5.1(viem@2.58.8(typescript@7.0.2)(zod@4.6.7)))(viem@2.58.8(typescript@7.0.2)(zod@4.6.7))
+      '@zerodev/sdk':
+        specifier: 5.5.12
+        version: 5.5.12(viem@2.58.8(typescript@7.0.2)(zod@4.6.7))
+      '@zerodev/webauthn-key':
+        specifier: 5.5.1
+        version: 5.5.1(viem@2.58.8(typescript@7.0.2)(zod@4.6.7))
       better-auth:
         specifier: ^1.7.28
         version: 1.7.28(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(kysely@0.29.9))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.1)
@@ -1988,9 +2000,20 @@ packages:
   '@simplewebauthn/browser@13.3.0':
     resolution: {integrity: sha512-BE/UWv6FOToAdVk0EokzkqQQDOWtNydYlY6+OrmiZ5SCNmb41VehttboTetUM3T/fr6EAFYVXjz4My2wg230rQ==}
 
+  '@simplewebauthn/browser@8.3.7':
+    resolution: {integrity: sha512-ZtRf+pUEgOCvjrYsbMsJfiHOdKcrSZt2zrAnIIpfmA06r0FxBovFYq0rJ171soZbe13KmWzAoLKjSxVW7KxCdQ==}
+
   '@simplewebauthn/server@13.3.3':
     resolution: {integrity: sha512-LelX/lcy5cjc15A86i/aNxHhB5eU7dd20QsbP0VLAf9e38+SLlsnqCCyecx3xqfGofhmX05h1J9fKRYWxw+luA==}
     engines: {node: '>=20.0.0'}
+
+  '@simplewebauthn/types@12.0.0':
+    resolution: {integrity: sha512-q6y8MkoV8V8jB4zzp18Uyj2I7oFp2/ONL8c3j8uT06AOWu3cIChc1au71QYHrP2b+xDapkGTiv+9lX7xkTlAsA==}
+    deprecated: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+
+  '@simplewebauthn/typescript-types@8.3.4':
+    resolution: {integrity: sha512-38xtca0OqfRVNloKBrFB5LEM6PN5vzFbJG6rAutPVrtGHFYxPdiV3btYWq0eAZAZmP+dqFPYJxJWeJrGfmYHng==}
+    deprecated: This package has been renamed to @simplewebauthn/types. Please install @simplewebauthn/types instead to ensure you receive future updates.
 
   '@sindresorhus/is@7.2.0':
     resolution: {integrity: sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw==}
@@ -2647,6 +2670,29 @@ packages:
 
   '@yuku-toolchain/types@0.19.0':
     resolution: {integrity: sha512-tFkNbsP4WXX9UMUC5syJGdK9dPMLK0PPaIuXCcCYH75sZ8MrebfBZ2XvCILRTw8AgLivSSCfDa4R67iYBDa4Kg==}
+
+  '@zerodev/ecdsa-validator@5.4.9':
+    resolution: {integrity: sha512-9NVE8/sQIKRo42UOoYKkNdmmHJY8VlT4t+2MHD2ipLg21cpbY9fS17TGZh61+Bl3qlqc8pP23I6f89z9im7kuA==}
+    peerDependencies:
+      '@zerodev/sdk': ^5.4.13
+      viem: ^2.28.0
+
+  '@zerodev/passkey-validator@5.6.1':
+    resolution: {integrity: sha512-tpWRNSWpgfZL27dGhht3lhGq4Hdr6poWY1V0kNYMqLvGIEntcjmdovBU53KPvzjwDfenwv6ipoee4tzJ2VbD7w==}
+    peerDependencies:
+      '@zerodev/sdk': ^5.4.0
+      '@zerodev/webauthn-key': ^5.4.2
+      viem: ^2.28.0
+
+  '@zerodev/sdk@5.5.12':
+    resolution: {integrity: sha512-V92CQONbnrDyxUILaBTgMXqAeStYQGIptwF9fDQn3DysjeZz+sHw+5+fDFPX9mZ0YP1BMrlgnEcsDC2c9BjzUA==}
+    peerDependencies:
+      viem: ^2.28.0
+
+  '@zerodev/webauthn-key@5.5.1':
+    resolution: {integrity: sha512-5mwv06423rn/ebKcMT3wlJr3c9e/rzu1jIwEYsAaRwqgbgg6xxc4D4ByaGkmVHE75/1kFwK4/J5KxHfZpjqJxA==}
+    peerDependencies:
+      viem: ^2.28.0
 
   abitype@1.2.3:
     resolution: {integrity: sha512-Ofer5QUnuUdTFsBRwARMoWKOH1ND5ehwYhJ3OJ/BQO+StkwQjHw0XyVh4vDttzHB7QOFhPHa/o413PJ82gU/Tg==}
@@ -5838,6 +5884,10 @@ snapshots:
 
   '@simplewebauthn/browser@13.3.0': {}
 
+  '@simplewebauthn/browser@8.3.7':
+    dependencies:
+      '@simplewebauthn/typescript-types': 8.3.4
+
   '@simplewebauthn/server@13.3.3':
     dependencies:
       '@hexagon/base64': 1.1.28
@@ -5848,6 +5898,10 @@ snapshots:
       '@peculiar/asn1-schema': 2.11.1
       '@peculiar/asn1-x509': 2.11.1
       '@peculiar/x509': 1.14.3
+
+  '@simplewebauthn/types@12.0.0': {}
+
+  '@simplewebauthn/typescript-types@8.3.4': {}
 
   '@sindresorhus/is@7.2.0': {}
 
@@ -6332,6 +6386,31 @@ snapshots:
     optional: true
 
   '@yuku-toolchain/types@0.19.0': {}
+
+  '@zerodev/ecdsa-validator@5.4.9(@zerodev/sdk@5.5.12(viem@2.58.8(typescript@7.0.2)(zod@4.6.7)))(viem@2.58.8(typescript@7.0.2)(zod@4.6.7))':
+    dependencies:
+      '@zerodev/sdk': 5.5.12(viem@2.58.8(typescript@7.0.2)(zod@4.6.7))
+      viem: 2.58.8(typescript@7.0.2)(zod@4.6.7)
+
+  '@zerodev/passkey-validator@5.6.1(@zerodev/sdk@5.5.12(viem@2.58.8(typescript@7.0.2)(zod@4.6.7)))(@zerodev/webauthn-key@5.5.1(viem@2.58.8(typescript@7.0.2)(zod@4.6.7)))(viem@2.58.8(typescript@7.0.2)(zod@4.6.7))':
+    dependencies:
+      '@noble/curves': 1.9.1
+      '@simplewebauthn/browser': 8.3.7
+      '@zerodev/sdk': 5.5.12(viem@2.58.8(typescript@7.0.2)(zod@4.6.7))
+      '@zerodev/webauthn-key': 5.5.1(viem@2.58.8(typescript@7.0.2)(zod@4.6.7))
+      viem: 2.58.8(typescript@7.0.2)(zod@4.6.7)
+
+  '@zerodev/sdk@5.5.12(viem@2.58.8(typescript@7.0.2)(zod@4.6.7))':
+    dependencies:
+      semver: 7.8.6
+      viem: 2.58.8(typescript@7.0.2)(zod@4.6.7)
+
+  '@zerodev/webauthn-key@5.5.1(viem@2.58.8(typescript@7.0.2)(zod@4.6.7))':
+    dependencies:
+      '@noble/curves': 1.9.1
+      '@simplewebauthn/browser': 8.3.7
+      '@simplewebauthn/types': 12.0.0
+      viem: 2.58.8(typescript@7.0.2)(zod@4.6.7)
 
   abitype@1.2.3(typescript@7.0.2)(zod@4.6.7):
     optionalDependencies:

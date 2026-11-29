@@ -8,6 +8,11 @@ test("judge journey: demo login, guarded wallet, create an order", async ({ page
   await page.getByRole("button", { name: "Entrar como demonstração" }).click();
   await expect(page).toHaveURL("/carteira");
   await expect(page.getByText("Nenhum pedido ainda.")).toBeVisible();
+  // A judge gets a wallet without a passkey: signed by our server, one per demo login.
+  await expect(page.getByText("Assinada pelo servidor (demonstração).")).toBeVisible();
+  const address = page.getByLabel("Endereço da carteira");
+  await expect(address).toHaveText(/^0x[0-9a-fA-F]{40}$/);
+  const firstAddress = await address.textContent();
 
   await page.getByRole("button", { name: "Criar pedido de R$ 100,00" }).click();
   await expect(page.getByRole("list", { name: "Pedidos" })).toContainText("R$ 100,00");
@@ -15,6 +20,8 @@ test("judge journey: demo login, guarded wallet, create an order", async ({ page
   await page.getByRole("button", { name: "Sair" }).click();
   await page.getByRole("button", { name: "Entrar como demonstração" }).click();
   await expect(page.getByText("Nenhum pedido ainda.")).toBeVisible();
+  await expect(address).toHaveText(/^0x[0-9a-fA-F]{40}$/);
+  expect(await address.textContent()).not.toBe(firstAddress);
 });
 
 test("a browser navigation to /api reaches the Worker, not the SPA", async ({ page }) => {

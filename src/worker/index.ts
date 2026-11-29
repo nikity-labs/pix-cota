@@ -7,6 +7,9 @@ import { z } from "zod";
 import { createAuth, type SessionUser } from "./auth";
 import { createDb } from "./db";
 import { orders } from "./db/schema";
+// Loaded on first use. A static import crashes the Workers Vitest runner at startup ("require is
+// not defined", from the CommonJS semver inside @zerodev/sdk), and keeps ZeroDev off cold starts.
+const wallet = () => import("./wallet");
 
 type AppEnv = { Bindings: Env; Variables: { user: SessionUser } };
 
@@ -33,6 +36,13 @@ const app = new Hono<AppEnv>()
       headers: { "content-type": "application/json" },
     });
   })
+  .get("/wallet", requireUser, async (c) =>
+    c.json(await (await wallet()).getWallet(c.env, c.var.user.id), 200),
+  )
+  // Spike scaffolding: proves the demo key signs. Replaced by the real purchase and redemption.
+  .post("/wallet/test-transaction", requireUser, async (c) =>
+    c.json({ hash: await (await wallet()).sendDemoTestTransaction(c.env, c.var.user.id) }, 200),
+  )
   .get("/orders", requireUser, async (c) => {
     const rows = await createDb(c.env.DB)
       .select()

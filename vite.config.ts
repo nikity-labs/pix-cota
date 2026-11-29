@@ -83,6 +83,7 @@ export default defineConfig({
                 bindings: {
                   BETTER_AUTH_SECRET: "test-Zk3Qp9sLx2Vb7Nw4Rt8Yc1Hd6Gm5Jf0A",
                   PIMLICO_API_KEY: "test-pimlico",
+                  WALLET_KEY_SECRET: "dGVzdC13YWxsZXQta2V5LTMyLWJ5dGVzLWxvbmchISE=",
                   TEST_MIGRATIONS: await readD1Migrations("./migrations"),
                 },
               },
@@ -93,6 +94,9 @@ export default defineConfig({
           name: "worker",
           include: ["src/worker/**/*.test.ts"],
           setupFiles: ["./src/worker/test/setup.ts"],
+          // semver (via @zerodev/sdk) is CommonJS; unbundled, its exports break in workerd. Docs:
+          // https://developers.cloudflare.com/workers/testing/vitest-integration/known-issues/#module-resolution
+          deps: { optimizer: { ssr: { enabled: true, include: ["@zerodev/sdk > semver"] } } },
         },
       },
     ],

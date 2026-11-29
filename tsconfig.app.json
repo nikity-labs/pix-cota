@@ -7,5 +7,5 @@
     "jsx": "react-jsx",
     "paths": { "@/*": ["./src/react-app/*"] }
   },
-  "include": ["src/react-app"]
+  "include": ["src/react-app", "src/shared"]
 }
