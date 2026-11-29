@@ -57,7 +57,7 @@ Each order and redemption has a "Para avaliadores" panel. It shows:
   - **`FundShare`** is the fund's share token.
     - **Subscribing.** `subscribe(holder, amount, paymentId)` is issuer-only. In one transaction it mints the shares to the holder, mints the matching `BRLT` into the fund's reserve, and marks the holder eligible.
     - **No double mint.** A repeated `paymentId` reverts, so "the same payment never mints twice" holds on-chain.
-    - **No transfers.** Shares cannot be transferred: they leave only by redemption, so they never reach an ineligible address.
+    - **No transfers.** Shares cannot be transferred: they leave only by redemption. That is how real open-ended fund shares work in Brazil: CVM Resolution 175, art. 16, bars assigning or transferring them outside narrow exceptions such as succession. It also means shares never reach an ineligible address. Guardian recovery changes the wallet's owner and moves no shares.
     - **Redeeming.** `redeem(shares)` reverts unless the holder is eligible and within the daily movement limit. In one transaction or not at all, it burns the shares, moves the matching `BRLT` from the reserve to the custody account, and emits `Redeemed(holder, shares, price)`.
     - **Price changes.** The issuer updates the share price, minting or burning `BRLT` in the reserve to match, which models the fund's return.
     - **Invariant:** the reserve always equals the shares in circulation times the share price.
@@ -99,7 +99,8 @@ Each was weighed against the criteria above and adds nothing they reward:
 - **More than one fund.** It proves nothing the first doesn't, and a choice screen slows the journey.
 - **E-mail login.** D-8 accepts "e-mail ou biometria", and the passkey is the biometrics option. E-mail would add a code step.
 - **A KYC flow.** The Pix payer already identifies the investor.
-- **Share transfers, admin screens, mainnet.**
+- **Transfers between investors.** D-8 doesn't ask for them, and the regulation above bars them for open-ended funds. A secondary market is a different challenge (D-9).
+- **Admin screens, mainnet.**
 
 ## The submission
 
