@@ -172,9 +172,7 @@ function Wallet() {
                     placeholder={brl.format(0)}
                     value={inputCents === 0 ? "" : brl.format(inputCents / 100)}
                     aria-invalid={invalid}
-                    aria-describedby={
-                      invalid ? "investment-hint investment-error" : "investment-hint"
-                    }
+                    aria-describedby={invalid ? "investment-error" : undefined}
                     onPaste={(event) => {
                       if (!/^\d+$/.test(event.clipboardData.getData("text")))
                         event.preventDefault();
@@ -186,9 +184,6 @@ function Wallet() {
                       setInvalid(false);
                     }}
                   />
-                  <p id="investment-hint" className="text-sm text-muted-foreground">
-                    Digite só os números. Para R$ 1,00, digite 100.
-                  </p>
                   {invalid && (
                     <FieldError id="investment-error">
                       Informe um valor de R$ 0,01 a R$ 10.000,00.
