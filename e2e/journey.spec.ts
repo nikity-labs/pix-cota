@@ -14,16 +14,24 @@ test("judge journey: demo login, fractional quote, Pix and persistent receipt", 
   await expect(page.getByText("Nenhum pedido ainda.")).toBeVisible();
   const investment = page.getByLabel("Quanto você quer investir?");
   const review = page.getByRole("button", { name: "Revisar compra" });
+  await expect(investment).toHaveAttribute("inputmode", "numeric");
+  await expect(investment).toHaveAttribute("placeholder", /^R\$\s0,00$/);
+  await investment.pressSequentially("1");
+  await expect(investment).toHaveValue(/^R\$\s0,01$/);
+  await investment.pressSequentially("00");
+  await expect(investment).toHaveValue(/^R\$\s1,00$/);
+  await investment.press("Backspace");
+  await expect(investment).toHaveValue(/^R\$\s0,10$/);
   /* oxlint-disable eslint/no-await-in-loop -- The same browser form is used sequentially. */
-  for (const value of ["", "0", "-25,00", "25,001", "10.000,01"]) {
+  for (const value of ["", "1000001"]) {
     await investment.fill(value);
     await review.click();
     await expect(investment).toHaveAttribute("aria-invalid", "true");
   }
   for (const [value, shares] of [
-    ["0,01", "0,0001 cota"],
-    ["100,00", "1 cota"],
-    ["150,00", "1,5 cotas"],
+    ["1", "0,0001 cota"],
+    ["10000", "1 cota"],
+    ["15000", "1,5 cotas"],
   ] as const) {
     await investment.fill(value);
     await review.click();
@@ -31,7 +39,7 @@ test("judge journey: demo login, fractional quote, Pix and persistent receipt", 
     await page.getByRole("button", { name: "Alterar valor" }).click();
   }
   /* oxlint-enable eslint/no-await-in-loop */
-  await investment.fill("25,00");
+  await investment.fill("2500");
   await review.click();
   await expect(page.getByText("0,25 cota", { exact: true })).toBeVisible();
   await expect(page.getByText("25% de uma cota")).toBeVisible();
@@ -117,7 +125,7 @@ test("the purchase shows saved results when the wallet and order refresh fail", 
   await page.getByRole("button", { name: "Entrar como demonstração" }).click();
   expect((await walletFailure).status()).toBe(500);
 
-  await page.getByLabel("Quanto você quer investir?").fill("100,00");
+  await page.getByLabel("Quanto você quer investir?").fill("10000");
   await page.route("**/api/orders", (route) =>
     route.request().method() === "GET"
       ? route.fulfill({ status: 503, json: { error: "Não foi possível carregar os pedidos." } })

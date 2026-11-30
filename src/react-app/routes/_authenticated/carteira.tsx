@@ -17,13 +17,6 @@ const ordersQuery = queryOptions({
 
 const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 2 });
 
-function investmentCents(input: string) {
-  const value = input.trim();
-  if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(value)) return 0;
-  const [reais, cents = ""] = value.replaceAll(".", "").split(",");
-  return Number(reais) * 100 + Number(cents.padEnd(2, "0"));
-}
-
 export const Route = createFileRoute("/_authenticated/carteira")({
   validateSearch: ({ order }: Record<string, unknown>): { order?: string } =>
     typeof order === "string" ? { order } : {},
@@ -50,7 +43,7 @@ function Wallet() {
         : false,
   });
   const order = orders.find((item) => item.id === orderId);
-  const [input, setInput] = useState("");
+  const [inputCents, setInputCents] = useState(0);
   const [invalid, setInvalid] = useState(false);
   const [reviewCents, setReviewCents] = useState<number | null>(null);
   const refreshOrders = () => queryClient.invalidateQueries({ queryKey: ordersQuery.queryKey });
@@ -64,7 +57,7 @@ function Wallet() {
       ]);
       await navigate({ search: { order: created.id }, replace: true });
       setReviewCents(null);
-      setInput("");
+      setInputCents(0);
       await refreshOrders();
     },
   });
@@ -163,32 +156,42 @@ function Wallet() {
                 className="flex flex-col gap-4"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  const cents = investmentCents(input);
-                  if (cents <= 0 || cents > maxInvestmentCents) {
+                  if (inputCents <= 0 || inputCents > maxInvestmentCents) {
                     setInvalid(true);
                     return;
                   }
                   setInvalid(false);
-                  setReviewCents(cents);
+                  setReviewCents(inputCents);
                 }}
               >
                 <Field data-invalid={invalid}>
                   <FieldLabel htmlFor="investment">Quanto você quer investir?</FieldLabel>
                   <Input
                     id="investment"
-                    inputMode="decimal"
-                    placeholder="R$ 0,00"
-                    value={input}
+                    inputMode="numeric"
+                    placeholder={brl.format(0)}
+                    value={inputCents === 0 ? "" : brl.format(inputCents / 100)}
                     aria-invalid={invalid}
-                    aria-describedby={invalid ? "investment-error" : undefined}
+                    aria-describedby={
+                      invalid ? "investment-hint investment-error" : "investment-hint"
+                    }
+                    onPaste={(event) => {
+                      if (!/^\d+$/.test(event.clipboardData.getData("text")))
+                        event.preventDefault();
+                    }}
                     onChange={(event) => {
-                      setInput(event.target.value);
+                      const cents = Number(event.target.value.replace(/\D/g, ""));
+                      if (!Number.isSafeInteger(cents)) return;
+                      setInputCents(cents);
                       setInvalid(false);
                     }}
                   />
+                  <p id="investment-hint" className="text-sm text-muted-foreground">
+                    Digite só os números. Para R$ 1,00, digite 100.
+                  </p>
                   {invalid && (
                     <FieldError id="investment-error">
-                      Informe um valor de R$ 0,01 a R$ 10.000,00 com até duas casas decimais.
+                      Informe um valor de R$ 0,01 a R$ 10.000,00.
                     </FieldError>
                   )}
                 </Field>
