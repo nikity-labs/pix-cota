@@ -13,7 +13,7 @@ So the investor never sees a seed phrase, gas, the word blockchain, a wallet add
 | Criterion                                                                             | How the product earns it                                                                                                                                                                                                  |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Relevância** (complete, usable; below 12 the project is not ranked)                 | Every D-8 deliverable at every tier, usable by the person above.                                                                                                                                                          |
-| **Validação** (delivers, works in the real world; below 12 the project is not ranked) | Every claim can be checked on-chain from the judges' panel. Judges can trigger the failure cases themselves. Eligibility comes from the Pix payer, as at a real bank. The journey is timed in the app.                    |
+| **Validação** (delivers, works in the real world; below 12 the project is not ranked) | Judges can verify transactions and trigger failure cases from their panel. Eligibility comes from the Pix payer. The video measures the full purchase journey.                                                            |
 | **Impacto**                                                                           | Pix rails let ordinary savers own a tokenised fund, with no crypto knowledge and no one else holding their shares. The pitch and the project page give the numbers: Pix users and fund investors in Brazil, with sources. |
 | **Criatividade**                                                                      | A verified Pix payer becomes an eligible holder. Shares and cash settle atomically. Access recovery runs through a person you trust.                                                                                      |
 | **Apresentação**                                                                      | The video and the project page tell one story: the 55-year-old's problem, the timed journey, and why it matters.                                                                                                          |
@@ -23,21 +23,20 @@ So the investor never sees a seed phrase, gas, the word blockchain, a wallet add
 1. **Sign in.** "Entrar como demonstração" signs in with one tap and asks for no data. The passkey route is "Criar conta com passkey" or "Entrar com passkey". A plain line before each passkey prompt says what it does and doesn't authorise. There is no recovery phrase and no wallet setup screen.
 2. **Choose.** One fund, "Fundo Exemplo (fictício)", with its current share price. Before paying, the screen shows the amount, how many shares it buys and the price.
 3. **Pay.** A simulated Pix charge that looks like a real one: a QR code and a copia-e-cola code. Their payload is clearly fictional, so no real bank app can pay it. A "Pagar (simulado)" button plays the bank, paying from a fictional user's CPF.
-4. **Issuance and receipt.** After the Pix is confirmed, show "Pix confirmado" and explain that the shares are being issued. When issuance is confirmed, show "Aplicação concluída" with the receipt immediately below it. It shows the amount paid, the shares received and "Conferir no BaseScan". A separate public receipt remains available by URL for third-party verification. Its optional "Tempos da demonstração" section provides the duration of each step and the total from sign-in for judging and the video.
+4. **Issuance and receipt.** After the Pix is confirmed, show "Pix confirmado" and explain that the shares are being issued. When issuance is confirmed, show "Aplicação concluída" with the receipt immediately below it. Both the in-app receipt and the public receipt at its own URL show the amount paid, the shares received and "Conferir no BaseScan".
 5. **My investment.** The balance and its value, read from the shares themselves, not from our database.
-6. **Redeem.** First, a plain authorisation of exactly what gets signed: the number of shares, the price, the total, the account the money goes to, and that it costs nothing. Then the passkey signs. For a demo account, the server signs after the same confirmation. The reais arrive by Pix, and a receipt closes it. The timings are available to judges.
+6. **Redeem.** First, a plain authorisation of exactly what gets signed: the number of shares, the price, the total, the account the money goes to, and that it costs nothing. Then the passkey signs. For a demo account, the server signs after the same confirmation. The reais arrive by Pix, and a receipt shows the amount, the shares redeemed and the payout status.
 7. **Protect access.** "Adicionar uma pessoa de confiança" names a guardian.
    - **Lost phone:** on a new phone, "Recuperar acesso" creates a new passkey and a recovery link to send to the guardian. The guardian opens it in their own account and approves. The wallet then belongs to the new passkey and account, shares included.
    - **Everyday device changes** need none of this, because passkeys sync through iCloud and Google.
    - **Where it's shown:** in the video, on two phones. A judge can try it with two browser profiles.
 
-The judges' panel and the presentation show which steps are _automático_ (the technology works out of sight) or _sua decisão_ (a conscious decision by the user), with their times.
+Once the purchase journey is ready, time it from the start of sign-in until the receipt appears after confirmation on Base Sepolia. Show the measured journey in the pitch video and label the main steps _automático_ or _sua decisão_.
 
 ## What a judge can check without trusting us
 
 Each order and redemption has a "Para avaliadores" panel. It shows:
 
-- a link to the timing details for the operation;
 - the webhook log and the verifier's audit trail;
 - every transaction, the contracts and the wallet address, with explorer links;
 - three buttons that trigger the named failure cases live, each with its Portuguese outcome:
@@ -124,18 +123,17 @@ Work top-down. Nothing lower starts while something above it is broken.
 **Must work to be ranked** (the Validação/Relevância floor and the disqualifiers):
 
 1. The checklist above, plus the persona rule on every investor screen. That includes removing the wallet address from today's screen.
-2. The purchase journey: choose → simulated Pix → idempotent webhook → `subscribe` on Base Sepolia → receipt, with timings available for judging.
+2. The purchase journey: choose → simulated Pix → idempotent webhook → `subscribe` on Base Sepolia → receipt.
 3. The three named failure cases, tested, each with its Portuguese state.
 4. The README and project page, with licences and AI use.
-5. The timed pitch video.
+5. The timed pitch video, with _automático_ and _sua decisão_ labels.
 
 **Then by score gained per effort:**
 
-6. The _automático_ / _sua decisão_ labels alongside per-step times for judging.
-7. The judges' panel with its failure buttons.
-8. Redemption: plain authorisation, passkey signature, and a receipt.
-9. The verifier, the custody account and the audit trail.
-10. `BRLT` atomic settlement, with concurrency and invariant tests.
-11. The daily movement limit.
-12. The daily Cron Trigger health check.
-13. Guardian recovery.
+6. The judges' panel with its failure buttons.
+7. Redemption: plain authorisation, passkey signature, and a receipt.
+8. The verifier, the custody account and the audit trail.
+9. `BRLT` atomic settlement, with concurrency and invariant tests.
+10. The daily movement limit.
+11. The daily Cron Trigger health check.
+12. Guardian recovery.

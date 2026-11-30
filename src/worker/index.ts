@@ -14,17 +14,13 @@ export { SubscribeOrder } from "./subscription";
 // Loaded on first use. A static import crashes the Workers Vitest runner at startup ("require is
 // not defined", from the CommonJS semver inside @zerodev/sdk), and keeps ZeroDev off cold starts.
 const wallet = () => import("./wallet");
-const elapsed = (start: Date | null, end: Date | null) =>
-  start && end ? Math.max(0, end.getTime() - start.getTime()) : null;
-
-type AppEnv = { Bindings: Env; Variables: { user: SessionUser; signedInAt: Date } };
+type AppEnv = { Bindings: Env; Variables: { user: SessionUser } };
 
 // Router guards only hide screens; every data route checks the session here.
 const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   const session = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   if (!session) throw new HTTPException(401, { message: "Faça login para continuar." });
   c.set("user", session.user);
-  c.set("signedInAt", session.session.createdAt);
   await next();
 });
 
@@ -52,7 +48,6 @@ const app = new Hono<AppEnv>()
         .insert(orders)
         .values({
           userId: c.var.user.id,
-          signedInAt: c.var.signedInAt,
           amountCents: c.req.valid("json").amountCents,
         })
         .returning();
@@ -97,10 +92,7 @@ const app = new Hono<AppEnv>()
         amountCents: orders.amountCents,
         sharePriceCents: orders.sharePriceCents,
         shareTxHash: orders.shareTxHash,
-        signedInAt: orders.signedInAt,
-        createdAt: orders.createdAt,
         pixPaidAt: orders.pixPaidAt,
-        issuedAt: orders.issuedAt,
       })
       .from(orders)
       .where(and(eq(orders.id, id.data), isNotNull(orders.shareTxHash)))
@@ -113,10 +105,6 @@ const app = new Hono<AppEnv>()
         amountCents: order.amountCents,
         sharePriceCents: order.sharePriceCents,
         shareTxHash: order.shareTxHash,
-        choiceMs: elapsed(order.signedInAt, order.createdAt),
-        paymentMs: elapsed(order.createdAt, order.pixPaidAt),
-        issuanceMs: elapsed(order.pixPaidAt, order.issuedAt),
-        totalMs: elapsed(order.signedInAt, order.issuedAt),
       },
       200,
     );

@@ -212,10 +212,6 @@ it("reconciles an issued Pix from its original transaction after an RPC failure"
       amountCents: 2_500,
       sharePriceCents: 10_000,
       shareTxHash: tx,
-      choiceMs: expect.any(Number),
-      paymentMs: expect.any(Number),
-      issuanceMs: expect.any(Number),
-      totalMs: expect.any(Number),
     });
   } finally {
     await instance.dispose();

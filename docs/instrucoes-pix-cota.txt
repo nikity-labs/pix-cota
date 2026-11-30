@@ -4,8 +4,9 @@ Objetivo
 
 Entregar uma compra no Fundo Exemplo (fictício). A pessoa entra, digita
 quanto quer investir, revisa a quantidade de cotas, simula o Pix e recebe
-um comprovante verificável. Cronometrem do login até o recibo, incluindo
-a confirmação da emissão na Base Sepolia. A meta é de até 60 segundos.
+um comprovante verificável. A meta é de até 60 segundos, medidos no vídeo
+do início do login até o comprovante aparecer após a confirmação da
+emissão na Base Sepolia.
 
 1. ABRIR O SITE LOCAL NO WINDOWS
 
@@ -109,9 +110,9 @@ em um ambiente HTTPS autorizado desse domínio, sem trocar o rpID.
 
 [ ] Recibo e acesso da banca
     Já com a emissão confirmada, mostre “R$ 25,00 pagos · 0,25 cota
-    recebida” e “Conferir operação”, com o link da transação de emissão.
-    O endereço da carteira e outros detalhes técnicos podem ficar nessa
-    área de verificação. A banca deve concluir a compra pelo modo demo.
+    recebida” e “Conferir no BaseScan”, com o link da transação de emissão.
+    O comprovante público por URL mostra os mesmos dados. A banca deve
+    concluir a compra pelo modo demo.
 
 3. TESTAR A COMPRA
 
@@ -139,8 +140,9 @@ Depois de mudar wrangler.jsonc, rode vp exec wrangler types. Para os testes:
 
 O comando de instalação do Chromium é necessário na primeira execução
 se o navegador de teste ainda não estiver instalado. Quando a jornada
-estiver completa, gravem do login até o recibo e verifiquem o link da demo
-em janela anônima antes da entrega.
+estiver completa, gravem do login até o recibo com o cronômetro visível no
+vídeo. Sinalizem os passos principais com “Automático” ou “Sua decisão”.
+Verifiquem o link da demo em janela anônima antes da entrega.
 
 4. DEPOIS DA COMPRA — SALDO E RESGATE
 
