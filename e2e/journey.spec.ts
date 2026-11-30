@@ -88,9 +88,7 @@ test("judge journey: demo login, fractional quote, Pix and persistent receipt", 
   expect(receiptPage?.headers()["x-robots-tag"]).toBe("noindex");
   await expect(page.getByText(/R\$\s25,00 pagos/)).toBeVisible();
   await expect(page.getByText("0,25 cota recebida")).toBeVisible();
-  await expect(page.getByText("Tempo total desde o login")).toBeHidden();
-  await page.getByText("Tempos da demonstração", { exact: true }).click();
-  await expect(page.getByText("Tempo total desde o login")).toBeVisible();
+  await expect(page.getByText("Tempos da demonstração", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Conferir no BaseScan" })).toHaveAttribute(
     "href",
     `https://sepolia.basescan.org/tx/${hash}`,
