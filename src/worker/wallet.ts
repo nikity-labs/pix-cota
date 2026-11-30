@@ -1,9 +1,9 @@
 import { signerToEcdsaValidator } from "@zerodev/ecdsa-validator";
 import { createKernelAccountClient } from "@zerodev/sdk";
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { Base64, Bytes } from "ox";
 import { createPimlicoClient } from "permissionless/clients/pimlico";
-import { http, type Address, type Hex } from "viem";
+import { erc20Abi, getAddress, http, isAddress, type Address, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import {
   chain,
@@ -14,7 +14,7 @@ import {
   publicClient,
 } from "../shared/kernel";
 import { createDb } from "./db";
-import { passkey, wallets } from "./db/schema";
+import { orders, passkey, wallets } from "./db/schema";
 
 export type Wallet = { address: Address; owner: "demo" | "passkey" };
 
@@ -75,6 +75,32 @@ export async function getWallet(env: Env, userId: string): Promise<Wallet> {
     if (!row) throw new Error(`wallet for ${userId} not stored`);
   }
   return { address: row.address, owner: row.demoKey ? "demo" : "passkey" };
+}
+
+export async function fundBalance(env: Env, userId: string) {
+  const [{ address }, issued] = await Promise.all([
+    getWallet(env, userId),
+    createDb(env.DB)
+      .selectDistinct({ contract: orders.shareContract })
+      .from(orders)
+      .where(and(eq(orders.userId, userId), isNotNull(orders.shareTxHash))),
+  ]);
+  const contracts = new Set<Address>();
+  for (const contract of [env.FUND_SHARE_ADDRESS, ...issued.map((order) => order.contract)]) {
+    if (contract && isAddress(contract)) contracts.add(getAddress(contract));
+  }
+  if (contracts.size === 0) return null;
+  const balances = await Promise.all(
+    [...contracts].map((contract) =>
+      publicClient.readContract({
+        address: contract,
+        abi: erc20Abi,
+        functionName: "balanceOf",
+        args: [address],
+      }),
+    ),
+  );
+  return balances.reduce((sum, balance) => sum + balance, 0n);
 }
 
 export async function sponsoredKernel(apiKey: string, privateKey: Hex) {
