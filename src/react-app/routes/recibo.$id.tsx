@@ -1,7 +1,10 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { api, parse } from "@/lib/api";
 import { brl, receivedSharesText } from "@/lib/fund-format";
+import { fundName } from "../../shared/fund";
 
 export const Route = createFileRoute("/recibo/$id")({
   loader: async ({ params: { id } }) => {
@@ -9,25 +12,37 @@ export const Route = createFileRoute("/recibo/$id")({
     if (response.status === 404) throw notFound();
     return parse(response);
   },
-  notFoundComponent: () => <p>Comprovante não encontrado.</p>,
+  notFoundComponent: () => <h1 className="page-title">Comprovante não encontrado.</h1>,
   component: Receipt,
 });
 
 function Receipt() {
   const receipt = Route.useLoaderData();
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Comprovante da aplicação</CardTitle>
-        <CardDescription>Fundo Exemplo (fictício) · Pix simulado</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <p className="text-2xl font-semibold">{brl.format(receipt.amountCents / 100)} pagos</p>
-        <p>{receivedSharesText(receipt.amountCents / receipt.sharePriceCents)}</p>
-        <a className="underline" href={`https://sepolia.basescan.org/tx/${receipt.shareTxHash}`}>
-          Conferir no BaseScan
-        </a>
-      </CardContent>
-    </Card>
+    <>
+      <h1 className="page-title">Comprovante da aplicação</h1>
+      <Card>
+        <CardHeader className="gap-2 sm:px-6">
+          <StatusBadge success>Aplicação concluída</StatusBadge>
+          <CardDescription>{fundName} · Pix simulado</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4 sm:px-6">
+          <div className="flex flex-col gap-1">
+            <p className="text-2xl font-semibold tabular-nums">
+              {brl.format(receipt.amountCents / 100)} pagos
+            </p>
+            <p className="text-muted-foreground">
+              {receivedSharesText(receipt.amountCents / receipt.sharePriceCents)}
+            </p>
+          </div>
+          <a
+            className={buttonVariants({ size: "lg" })}
+            href={`https://sepolia.basescan.org/tx/${receipt.shareTxHash}`}
+          >
+            Conferir no BaseScan
+          </a>
+        </CardContent>
+      </Card>
+    </>
   );
 }

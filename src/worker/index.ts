@@ -31,6 +31,11 @@ const app = new Hono<AppEnv>()
   .get("/wallet", requireUser, async (c) =>
     c.json(await (await wallet()).getWallet(c.env, c.var.user.id), 200),
   )
+  .get("/positions", requireUser, async (c) => {
+    const balance = await (await wallet()).fundBalance(c.env, c.var.user.id);
+    if (balance === null) return c.json({ error: "Saldo indisponível." }, 503);
+    return c.json({ units: balance.toString() }, 200);
+  })
   .get("/orders", requireUser, async (c) => {
     const rows = await createDb(c.env.DB)
       .select()

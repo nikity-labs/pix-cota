@@ -218,14 +218,21 @@ it("reconciles an issued Pix from its original transaction after an RPC failure"
   }
 }, 30_000);
 
-function mockChain() {
+function mockChain(balance?: bigint) {
   network.use(
     http.post("https://sepolia.base.org/", async ({ request }) => {
-      const { id, method } = z
-        .object({ id: z.number(), method: z.string() })
+      const { id, method, params } = z
+        .object({ id: z.number(), method: z.string(), params: z.array(z.unknown()).optional() })
         .parse(await request.json());
       if (method === "eth_chainId")
         return HttpResponse.json({ jsonrpc: "2.0", id, result: "0x14a34" });
+      if (method === "eth_call" && balance !== undefined) {
+        const rpcCall = z.object({ data: z.string() }).parse(params?.[0]);
+        if (rpcCall.data.startsWith("0x70a08231")) {
+          expect(rpcCall.data).toBe(`0x70a08231${walletAddress.slice(2).padStart(64, "0")}`);
+          return HttpResponse.json({ jsonrpc: "2.0", id, result: toHex(balance, { size: 32 }) });
+        }
+      }
       if (method === "eth_call")
         return HttpResponse.json({
           jsonrpc: "2.0",
@@ -248,6 +255,29 @@ describe("wallet API", () => {
 
   it("rejects requests without a session", async () => {
     expect((await call("/api/wallet")).status).toBe(401);
+    expect((await call("/api/positions")).status).toBe(401);
+  });
+
+  it("reads position units from the fund contract for the signed-in wallet", async () => {
+    mockChain(0n);
+    const { cookie } = await demoSignIn();
+    const contract = "0x2222222222222222222222222222222222222222";
+    const balance = () =>
+      app.request(
+        `${origin}/api/positions`,
+        { headers: { cookie, host } },
+        {
+          ...env,
+          FUND_SHARE_ADDRESS: contract,
+        },
+      );
+    const empty = await balance();
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual({ units: "0" });
+    mockChain(12_500n);
+    const funded = await balance();
+    expect(funded.status).toBe(200);
+    expect(await funded.json()).toEqual({ units: "12500" });
   });
 
   it("gives a demo user one server-signed wallet, its key encrypted", async () => {

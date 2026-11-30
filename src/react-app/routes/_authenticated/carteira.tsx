@@ -1,40 +1,30 @@
-import { noop, queryOptions, useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { api, parse } from "@/lib/api";
 import { brl, receivedSharesText, sharesText } from "@/lib/fund-format";
-import { authClient } from "@/lib/session";
-import { maxInvestmentCents, sharePriceCents } from "../../../shared/fund";
-
-const ordersQuery = queryOptions({
-  queryKey: ["orders"],
-  queryFn: () => parse(api.orders.$get()),
-});
+import { ordersQuery, orderStatus } from "@/lib/orders";
+import { cn } from "@/lib/utils";
+import { fundName, maxInvestmentCents, sharePriceCents } from "../../../shared/fund";
 
 const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 2 });
 
 export const Route = createFileRoute("/_authenticated/carteira")({
   validateSearch: ({ order }: Record<string, unknown>): { order?: string } =>
     typeof order === "string" ? { order } : {},
-  loader: ({ context }) => {
-    // Wallet creation runs in the background so the simulated Pix can be tested without the RPC.
-    void context.queryClient
-      .query({ queryKey: ["wallet"], queryFn: () => parse(api.wallet.$get()) })
-      .catch(noop);
-    return context.queryClient.query(ordersQuery);
-  },
-  component: Wallet,
+  loader: ({ context }) => context.queryClient.query(ordersQuery),
+  component: Purchase,
 });
 
-function Wallet() {
-  const router = useRouter();
+function Purchase() {
   const navigate = Route.useNavigate();
   const { order: orderId } = Route.useSearch();
-  const { queryClient, user } = Route.useRouteContext();
+  const { queryClient } = Route.useRouteContext();
   const { data: orders } = useSuspenseQuery({
     ...ordersQuery,
     refetchInterval: ({ state }) =>
@@ -70,57 +60,40 @@ function Wallet() {
       await refreshOrders();
     },
   });
-  const signOut = useMutation({
-    mutationFn: async () => {
-      const { error } = await authClient.signOut();
-      if (error) throw new Error(error.message ?? "Falha ao sair.");
-    },
-    onSuccess: async () => {
-      queryClient.clear();
-      await router.navigate({ to: "/" });
-    },
-  });
-
   return (
     <>
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Olá, {user.name}</h1>
-        <Button
-          variant="ghost"
-          disabled={signOut.isPending || createOrder.isPending || pay.isPending}
-          onClick={() => signOut.mutate()}
-        >
-          Sair
-        </Button>
-      </header>
-      {signOut.error && <p role="alert">{signOut.error.message}</p>}
-
+      <h1 className="page-title">
+        {order?.shareTxHash
+          ? "Comprovante da aplicação"
+          : order
+            ? "Pagamento Pix"
+            : reviewCents === null
+              ? "Novo investimento"
+              : "Revise a compra"}
+      </h1>
       {order ? (
         <Card>
-          <CardHeader>
-            <CardTitle role="status">
-              {order.shareTxHash
-                ? "Aplicação concluída"
-                : order.pixPaidAt
-                  ? "Pix confirmado"
-                  : "Aguardando pagamento"}
-            </CardTitle>
-            <CardDescription>Fundo Exemplo (fictício)</CardDescription>
+          <CardHeader className="gap-2 sm:px-6">
+            <StatusBadge role="status" success={Boolean(order.pixPaidAt)}>
+              {orderStatus(order)}
+            </StatusBadge>
+            <CardDescription>{fundName}</CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            {order.shareTxHash && <h2 className="font-medium">Comprovante da aplicação</h2>}
-            <p className="text-2xl font-semibold">
-              {brl.format(order.amountCents / 100)}
-              {order.pixPaidAt && " pagos"}
-            </p>
-            <p>
-              {order.shareTxHash
-                ? receivedSharesText(order.amountCents / order.sharePriceCents)
-                : `${sharesText(order.amountCents / order.sharePriceCents)} no pedido`}
-            </p>
+          <CardContent className="flex flex-col gap-4 sm:px-6">
+            <div className="flex flex-col gap-1">
+              <p className="text-2xl font-semibold tabular-nums">
+                {brl.format(order.amountCents / 100)}
+                {order.pixPaidAt && " pagos"}
+              </p>
+              <p className="text-muted-foreground">
+                {order.shareTxHash
+                  ? receivedSharesText(order.amountCents / order.sharePriceCents)
+                  : `${sharesText(order.amountCents / order.sharePriceCents)} no pedido`}
+              </p>
+            </div>
             {order.shareTxHash ? (
               <a
-                className="underline"
+                className={cn(buttonVariants({ variant: "link", size: "lg" }), "self-start px-0")}
                 href={`https://sepolia.basescan.org/tx/${order.shareTxHash}`}
                 target="_blank"
                 rel="noreferrer"
@@ -134,23 +107,20 @@ function Wallet() {
                 <Button size="lg" disabled={pay.isPending} onClick={() => pay.mutate(order.id)}>
                   {pay.isPending ? "Confirmando Pix…" : "Simular pagamento Pix"}
                 </Button>
-                {pay.error && pay.variables === order.id && <p role="alert">{pay.error.message}</p>}
+                {pay.error && pay.variables === order.id && (
+                  <FieldError>{pay.error.message}</FieldError>
+                )}
               </>
             )}
-            <Link className="underline" to="/carteira" search={{}}>
-              Voltar ao Fundo Exemplo
-            </Link>
           </CardContent>
         </Card>
       ) : (
         <Card>
-          <CardHeader>
-            <CardTitle>
-              {reviewCents === null ? "Fundo Exemplo (fictício)" : "Revise a compra"}
-            </CardTitle>
+          <CardHeader className="sm:px-6">
+            <CardTitle>{fundName}</CardTitle>
             <CardDescription>{brl.format(sharePriceCents / 100)} por cota</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="sm:px-6">
             {reviewCents === null ? (
               <form
                 className="flex flex-col gap-4"
@@ -196,12 +166,16 @@ function Wallet() {
               </form>
             ) : (
               <div className="flex flex-col gap-4">
-                <p className="text-2xl font-semibold">
-                  {sharesText(reviewCents / sharePriceCents)}
-                </p>
-                {reviewCents < sharePriceCents && (
-                  <p>{percent.format(reviewCents / sharePriceCents)} de uma cota</p>
-                )}
+                <div className="flex flex-col gap-1">
+                  <p className="text-2xl font-semibold tabular-nums">
+                    {sharesText(reviewCents / sharePriceCents)}
+                  </p>
+                  {reviewCents < sharePriceCents && (
+                    <p className="text-sm text-muted-foreground">
+                      {percent.format(reviewCents / sharePriceCents)} de uma cota
+                    </p>
+                  )}
+                </div>
                 <p>
                   Você paga {brl.format(reviewCents / 100)} e recebe{" "}
                   {sharesText(reviewCents / sharePriceCents)} do Fundo Exemplo.
@@ -215,6 +189,7 @@ function Wallet() {
                 </Button>
                 <Button
                   variant="ghost"
+                  size="lg"
                   disabled={createOrder.isPending}
                   onClick={() => {
                     createOrder.reset();
@@ -223,40 +198,21 @@ function Wallet() {
                 >
                   Alterar valor
                 </Button>
-                {createOrder.error && <p role="alert">{createOrder.error.message}</p>}
+                {createOrder.error && <FieldError>{createOrder.error.message}</FieldError>}
               </div>
             )}
           </CardContent>
         </Card>
       )}
-
-      {!order && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Seus pedidos</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {orders.length === 0 ? (
-              <p className="text-muted-foreground">Nenhum pedido ainda.</p>
-            ) : (
-              <ul aria-label="Pedidos" className="flex flex-col gap-2">
-                {orders.map((item) => (
-                  <li key={item.id}>
-                    <Link to="/carteira" search={{ order: item.id }} className="underline">
-                      {brl.format(item.amountCents / 100)} ·{" "}
-                      {item.shareTxHash
-                        ? "Aplicação concluída"
-                        : item.pixPaidAt
-                          ? "Pix confirmado"
-                          : "Pix pendente"}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      )}
+      <Link
+        className={buttonVariants({
+          variant: order?.shareTxHash ? "default" : "ghost",
+          size: "lg",
+        })}
+        to="/meus-investimentos"
+      >
+        Voltar aos meus investimentos
+      </Link>
     </>
   );
 }
@@ -277,13 +233,15 @@ function IssuanceStatus({ orderId, paidAt }: { orderId: string; paidAt: string }
 
   return (
     <>
-      <p>Estamos emitindo suas cotas. O comprovante aparece aqui quando estiver pronto.</p>
+      <p className="text-muted-foreground">
+        Estamos emitindo suas cotas. O comprovante aparece aqui quando estiver pronto.
+      </p>
       {canRetry && (
         <>
-          <Button variant="outline" disabled={issue.isPending} onClick={() => issue.mutate()}>
+          <Button size="lg" disabled={issue.isPending} onClick={() => issue.mutate()}>
             {issue.isPending ? "Solicitando emissão…" : "Tentar emissão novamente"}
           </Button>
-          {issue.error && <p role="alert">{issue.error.message}</p>}
+          {issue.error && <FieldError>{issue.error.message}</FieldError>}
         </>
       )}
     </>
