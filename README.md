@@ -41,6 +41,14 @@ O Pix continua simulado. Com o emissor configurado, o servidor entrega as cotas 
 
 Para o ambiente hospedado, configure `ISSUER_PRIVATE_KEY` e `FUND_SHARE_ADDRESS` nos bindings do Worker antes de implantar. O endereço do contrato e a carteira de destino são gravados no pedido no início da emissão. Use a mesma conta emissora para concluir pedidos já vinculados a esse contrato.
 
+### Testar o resgate
+
+Aplique as migrações locais e use em `FUND_SHARE_ADDRESS` um contrato de teste publicado com a função `redeem` deste repositório. Cotas do contrato anterior continuam visíveis na posição. Para resgatar na demonstração, faça uma nova aplicação no contrato atualizado.
+
+Entre como demonstração, aplique R$ 25,00 e aguarde o comprovante. Em **Meus investimentos → Fundo Exemplo → Sua posição**, toque em **Resgatar** e informe R$ 25,00 digitando `2500`. A tela mostra o preço por cota e a fração correspondente, 0,25 cota. Revise o valor e a conta fictícia usada no pagamento. Após a autorização e a confirmação na Base Sepolia, o comprovante informa **Pix simulado enviado**. Confira o saldo e reabra o comprovante pelo histórico.
+
+O teste de navegador `vp run e2e` também cobre essas telas com respostas simuladas, sem publicar ou enviar transações na Base Sepolia. A assinatura com passkey usa o domínio HTTPS configurado para o projeto.
+
 `vp run verify` também testa o contrato localmente. O contrato usa OpenZeppelin Contracts (MIT) e é compilado com Hardhat (MIT).
 
 O recibo público abre em `/recibo/<id-do-pedido>` após a confirmação da emissão, sem precisar de login. O ID do pedido aparece no parâmetro `order` da tela da compra. Os tempos ficam na seção **Tempos da demonstração** do recibo público. Em desenvolvimento, `localhost` só abre na máquina que executa o site. Use o endereço da implantação para compartilhar o recibo com a banca.

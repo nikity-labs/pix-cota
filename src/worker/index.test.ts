@@ -19,7 +19,8 @@ import { z } from "zod";
 import app from "./index";
 import { simulatePix } from "./pix";
 import { createDb } from "./db";
-import { orders } from "./db/schema";
+import { orders, redemptions } from "./db/schema";
+import { redemptionAbi, redemptionId } from "../shared/redemption";
 import { eq } from "drizzle-orm";
 import { network } from "./test/setup";
 
@@ -40,7 +41,8 @@ async function demoSignIn() {
     .getSetCookie()
     .map((c) => c.split(";")[0])
     .join("; ");
-  return { cookie };
+  const { user } = z.object({ user: z.object({ id: z.string() }) }).parse(await res.json());
+  return { cookie, userId: user.id };
 }
 
 describe("orders API", () => {
@@ -66,7 +68,7 @@ describe("orders API", () => {
   });
 
   it("confirms the same Pix once and rejects untrusted or mismatched confirmations", async () => {
-    const { cookie } = await demoSignIn();
+    const { cookie, userId } = await demoSignIn();
     const created = await call("/api/orders", {
       method: "POST",
       headers: { cookie, "content-type": "application/json" },
@@ -93,7 +95,12 @@ describe("orders API", () => {
     expect((await call("/api/pix/webhook", { method: "POST", body: "0".repeat(513) })).status).toBe(
       413,
     );
-    expect(await simulatePix(env, { chargeId: id, amountCents: 1 })).toBeNull();
+    expect(
+      await simulatePix(env, { chargeId: id, amountCents: 1, payerAccount: userId }),
+    ).toBeNull();
+    expect(
+      await simulatePix(env, { chargeId: id, amountCents: 2_500, payerAccount: other.userId }),
+    ).toBeNull();
 
     const list = async () => (await call("/api/orders", { headers: { cookie } })).json();
     expect(await list()).toMatchObject([{ id, pixPaidAt: null }]);
@@ -137,7 +144,7 @@ const walletAddress = "0x1111111111111111111111111111111111111111";
 it("reconciles an issued Pix from its original transaction after an RPC failure", async () => {
   const contract = "0x2222222222222222222222222222222222222222";
   const tx = `0x${"ab".repeat(32)}`;
-  const { cookie } = await demoSignIn();
+  const { cookie, userId } = await demoSignIn();
   const created = await call("/api/orders", {
     method: "POST",
     headers: { cookie, "content-type": "application/json" },
@@ -200,7 +207,7 @@ it("reconciles an issued Pix from its original transaction after an RPC failure"
       FUND_SHARE_ADDRESS: contract,
       ISSUER_PRIVATE_KEY: `0x${"12".repeat(32)}`,
     };
-    const payment = { chargeId: id, amountCents: 2_500 };
+    const payment = { chargeId: id, amountCents: 2_500, payerAccount: userId };
     expect(await simulatePix(bindings, payment)).toBeTruthy();
     expect(await simulatePix(bindings, payment)).toBeTruthy();
     await instance.waitForStatus("complete");
@@ -215,6 +222,142 @@ it("reconciles an issued Pix from its original transaction after an RPC failure"
     });
   } finally {
     await instance.dispose();
+  }
+}, 30_000);
+
+it("pays only a matching redemption once and rejects a reverted operation", async () => {
+  const { cookie, userId } = await demoSignIn();
+  const other = await demoSignIn();
+  const id = crypto.randomUUID();
+  const contract = "0x2222222222222222222222222222222222222222";
+  const tx = `0x${"ab".repeat(32)}`;
+  const requestId = redemptionId(id);
+  const db = createDb(env.DB);
+  const draft = {
+    id,
+    userId,
+    units: 2500,
+    amountCents: 2500,
+    pixPayerAccount: userId,
+    holder: walletAddress,
+    contract,
+    createdAt: new Date(),
+    signed: true,
+    operation: {
+      sender: walletAddress,
+      callData: "0x",
+      nonce: "0x0",
+      signature: "0x12",
+      callGasLimit: "0x0",
+      verificationGasLimit: "0x0",
+      preVerificationGas: "0x0",
+      maxFeePerGas: "0x0",
+      maxPriorityFeePerGas: "0x0",
+    },
+  } satisfies typeof redemptions.$inferInsert;
+  await db.insert(redemptions).values(draft);
+
+  const path = `/api/redemptions/${id}`;
+  const authorize = (session: string, target = path) =>
+    call(`${target}/authorize`, {
+      method: "POST",
+      headers: { cookie: session, "content-type": "application/json" },
+      body: "{}",
+    });
+  expect((await call("/api/redemptions")).status).toBe(401);
+  expect((await call(path, { headers: other })).status).toBe(404);
+  expect((await authorize(other.cookie)).status).toBe(404);
+
+  let matching = false;
+  let reverted = false;
+  const topics = encodeEventTopics({
+    abi: redemptionAbi,
+    eventName: "Redeemed",
+    args: { requestId, holder: walletAddress },
+  });
+  network.use(
+    http.post("https://sepolia.base.org/", async ({ request }) => {
+      const rpc = z.object({ id: z.number(), method: z.string() }).parse(await request.json());
+      const envelope = { jsonrpc: "2.0", id: rpc.id };
+      if (rpc.method === "eth_call")
+        return HttpResponse.json({ ...envelope, result: toHex(reverted ? 0n : 42n, { size: 32 }) });
+      if (rpc.method === "eth_blockNumber")
+        return HttpResponse.json({ ...envelope, result: "0x2b" });
+      expect(rpc.method).toBe("eth_getLogs");
+      return HttpResponse.json({
+        ...envelope,
+        result: [
+          {
+            address: contract,
+            topics,
+            data: encodeAbiParameters(
+              [{ type: "uint256" }, { type: "uint256" }],
+              [2500n, matching ? 10000n : 10001n],
+            ),
+            blockNumber: "0x2a",
+            blockHash: tx,
+            transactionHash: tx,
+            transactionIndex: "0x0",
+            logIndex: "0x0",
+            removed: false,
+          },
+        ],
+      });
+    }),
+    http.post("https://api.pimlico.io/v2/base-sepolia/rpc", async ({ request }) => {
+      const {
+        id: rpcId,
+        params: [hash],
+      } = z
+        .object({
+          id: z.number(),
+          method: z.literal("eth_getUserOperationReceipt"),
+          params: z.tuple([z.string()]),
+        })
+        .parse(await request.json());
+      return HttpResponse.json({
+        jsonrpc: "2.0",
+        id: rpcId,
+        result: { success: false, userOpHash: hash, receipt: { blockNumber: "0x2a" } },
+      });
+    }),
+  );
+
+  const instance = await introspectWorkflowInstance(env.REDEMPTIONS, id);
+  try {
+    await instance.modify((m) => m.disableRetryDelays());
+    expect((await authorize(cookie)).status).toBe(202);
+    await instance.waitForStatus("errored");
+    const unpaid = await db.select().from(redemptions).where(eq(redemptions.id, id)).get();
+    expect(unpaid).toMatchObject({ txHash: null, paidAt: null });
+
+    matching = true;
+    expect((await authorize(cookie)).status).toBe(202);
+    await instance.waitForStatus("complete");
+    const receipt = await call(path, { headers: { cookie } });
+    expect(receipt.status).toBe(200);
+    const body: unknown = await receipt.json();
+    expect(body).toMatchObject({ id, amountCents: 2500, txHash: tx, paidAt: expect.any(String) });
+    expect((await authorize(cookie)).status).toBe(202);
+    expect(await (await call(path, { headers: { cookie } })).json()).toEqual(body);
+  } finally {
+    await instance.dispose();
+  }
+
+  reverted = true;
+  const rejectedId = crypto.randomUUID();
+  await db.insert(redemptions).values({ ...draft, id: rejectedId });
+  const rejectedPath = `/api/redemptions/${rejectedId}`;
+  const rejectedInstance = await introspectWorkflowInstance(env.REDEMPTIONS, rejectedId);
+  try {
+    await rejectedInstance.modify((m) => m.disableRetryDelays());
+    expect((await authorize(cookie, rejectedPath)).status).toBe(202);
+    await rejectedInstance.waitForStatus("complete");
+    const result = await call(rejectedPath, { headers: { cookie } });
+    expect(await result.json()).toMatchObject({ rejected: true, txHash: null, paidAt: null });
+    expect((await authorize(cookie, rejectedPath)).status).toBe(409);
+  } finally {
+    await rejectedInstance.dispose();
   }
 }, 30_000);
 

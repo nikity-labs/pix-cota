@@ -8,11 +8,16 @@ contract FundShare is ERC20 {
     error UnauthorizedIssuer();
     error PaymentAlreadyUsed();
     error TransfersDisabled();
+    error InvalidRedemption();
 
     address public immutable issuer;
     mapping(bytes32 => uint256) public subscriptionBlocks;
+    mapping(address => mapping(bytes32 => uint256)) public redemptionBlocks;
 
     event Subscribed(bytes32 indexed paymentId, address indexed holder, uint256 units);
+    event Redeemed(bytes32 indexed requestId, address indexed holder, uint256 units, uint256 priceCents);
+
+    uint256 public constant sharePriceCents = 10_000;
 
     constructor(address issuer_) ERC20("Fundo Exemplo (ficticio)", "COTA") {
         if (issuer_ == address(0)) revert UnauthorizedIssuer();
@@ -33,6 +38,16 @@ contract FundShare is ERC20 {
         subscriptionBlocks[paymentId] = block.number;
         _mint(holder, units);
         emit Subscribed(paymentId, holder, units);
+    }
+
+    function redeem(uint256 units, bytes32 requestId) external {
+        if (units == 0 || requestId == bytes32(0) || redemptionBlocks[msg.sender][requestId] != 0) {
+            revert InvalidRedemption();
+        }
+
+        redemptionBlocks[msg.sender][requestId] = block.number;
+        _burn(msg.sender, units);
+        emit Redeemed(requestId, msg.sender, units, sharePriceCents);
     }
 
     function _update(address from, address to, uint256 units) internal override {

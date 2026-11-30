@@ -10,12 +10,11 @@ import { Base64, CoseKey } from "ox";
 import { createPublicClient, http, keccak256, type Address } from "viem";
 import { entryPoint07Address } from "viem/account-abstraction";
 import { baseSepolia } from "viem/chains";
+import { rpId } from "./passkey";
 
 export const chain = baseSepolia;
 export const entryPoint = { address: entryPoint07Address, version: "0.7" } as const;
 export const kernelVersion = "0.3.1";
-// Must match the passkey plugin's rpID in src/worker/auth.ts.
-export const rpId = "luizfneves.com";
 export const publicClient = createPublicClient({ chain, transport: http() });
 
 // A row from better-auth's passkey table: the key is base64 COSE, as its plugin stores it.

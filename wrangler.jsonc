@@ -30,6 +30,11 @@
       "name": "pix-cota-subscriptions",
       "class_name": "SubscribeOrder",
     },
+    {
+      "binding": "REDEMPTIONS",
+      "name": "pix-cota-redemptions",
+      "class_name": "RedeemShares",
+    },
   ],
   "d1_databases": [
     {
