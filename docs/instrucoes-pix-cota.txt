@@ -12,7 +12,7 @@ emissão na Base Sepolia.
 
 Abra o PowerShell na pasta do projeto:
 
-    Set-Location 'C:\Users\liped\Documents\pix-cota'
+    Set-Location <pasta do projeto>
     git status --short --branch
     git fetch origin
 
