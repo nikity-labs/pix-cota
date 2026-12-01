@@ -3,11 +3,12 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FieldError } from "@/components/ui/field";
+import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { api, parse } from "@/lib/api";
 import { brl, sharesText } from "@/lib/fund-format";
 import { ordersQuery } from "@/lib/orders";
-import { redemptionOfferQuery, redemptionsQuery, redemptionStatus } from "@/lib/redemptions";
+import { redemptionsQuery, redemptionStatus } from "@/lib/redemptions";
 import { authClient } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { fundName, sharePriceCents, unitsPerShare } from "../../../shared/fund";
@@ -69,10 +70,6 @@ function Investments() {
     retry: false,
   });
   const shares = position.data ? Number(position.data.units) / unitsPerShare : undefined;
-  const redemptionOffer = useQuery({
-    ...redemptionOfferQuery,
-    enabled: fundo === "exemplo" && (shares ?? 0) > 0,
-  });
   const balanceText =
     shares !== undefined
       ? sharesText(shares)
@@ -103,28 +100,20 @@ function Investments() {
             <CardTitle>Sua posição</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2 sm:px-6">
-            <p className="text-2xl font-semibold tabular-nums" aria-live="polite">
+            <p
+              className="flex items-center gap-2 text-2xl font-semibold tabular-nums"
+              aria-live="polite"
+            >
+              {position.isPending && <Spinner />}
               {balanceText}
             </p>
             {positionValue !== undefined && <p>Valor da posição · {brl.format(positionValue)}</p>}
             <p className="text-muted-foreground">
               Preço da cota · {brl.format(sharePriceCents / 100)}
             </p>
-            {shares !== undefined && shares > 0 && (
-              <>
-                {redemptionOffer.data && redemptionOffer.data.units > 0 && (
-                  <Link className={buttonVariants({ size: "lg" })} to="/resgate" search={{}}>
-                    Resgatar
-                  </Link>
-                )}
-                {redemptionOffer.isError && <p>Resgate indisponível no momento.</p>}
-                {redemptionOffer.isSuccess && !redemptionOffer.data?.units && (
-                  <p>
-                    Suas cotas atuais ainda não estão disponíveis para resgate nesta demonstração.
-                  </p>
-                )}
-              </>
-            )}
+            <Link className={buttonVariants({ size: "lg" })} to="/resgate" search={{}}>
+              Resgatar
+            </Link>
           </CardContent>
         </Card>
         <Link
@@ -154,6 +143,7 @@ function Investments() {
           disabled={signOut.isPending}
           onClick={() => signOut.mutate()}
         >
+          {signOut.isPending && <Spinner />}
           Sair
         </Button>
       </header>
@@ -193,7 +183,8 @@ function Investments() {
         {(shares === undefined || shares === 0) && (
           <Card>
             <CardContent aria-live="polite" className="flex flex-col gap-1 sm:px-6">
-              <p className="font-medium">
+              <p className="flex items-center gap-2 font-medium">
+                {position.isPending && <Spinner />}
                 {shares === 0
                   ? hasInvestment
                     ? "Você está sem cotas neste fundo"

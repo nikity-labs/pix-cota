@@ -5,6 +5,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { api, parse } from "@/lib/api";
 import { brl, sharesText } from "@/lib/fund-format";
@@ -93,7 +94,12 @@ function RedemptionForm() {
           )}
         </CardHeader>
         <CardContent className="flex flex-col gap-4 sm:px-6">
-          {offer.isPending && <p role="status">Consultando cotas disponíveis…</p>}
+          {offer.isPending && (
+            <p className="flex items-center gap-2 text-muted-foreground" role="status">
+              <Spinner />
+              Consultando cotas disponíveis…
+            </p>
+          )}
           {offer.isError && <FieldError>{offer.error.message}</FieldError>}
           {offer.isSuccess && !current?.units && (
             <p>Você não tem cotas disponíveis para resgate.</p>
@@ -196,6 +202,7 @@ function RedemptionForm() {
                     prepare.data ? confirm.mutate(prepare.data) : prepare.mutate(review)
                   }
                 >
+                  {(prepare.isPending || confirm.isPending) && <Spinner />}
                   {prepare.isPending
                     ? "Preparando resgate…"
                     : confirm.isPending
@@ -250,11 +257,21 @@ function Receipt({ id }: { id: string }) {
       </h1>
       <Card>
         <CardContent className="flex flex-col items-start gap-4 sm:px-6">
-          {result.isPending && <p role="status">Consultando resgate…</p>}
+          {result.isPending && (
+            <p className="flex items-center gap-2 text-muted-foreground" role="status">
+              <Spinner />
+              Consultando resgate…
+            </p>
+          )}
           {result.isError && <FieldError>{result.error.message}</FieldError>}
           {receipt && (
             <>
-              <StatusBadge role="status" success={Boolean(receipt.paidAt)}>
+              <StatusBadge
+                className="items-center gap-1.5"
+                role="status"
+                success={Boolean(receipt.paidAt)}
+              >
+                {!receipt.paidAt && !receipt.failed && !result.isError && <Spinner />}
                 {redemptionStatus(receipt)}
               </StatusBadge>
               <p className="text-2xl font-semibold tabular-nums">
@@ -283,6 +300,7 @@ function Receipt({ id }: { id: string }) {
                     Não foi possível concluir. Você pode tentar novamente com a mesma autorização.
                   </p>
                   <Button disabled={retry.isPending} onClick={() => retry.mutate()}>
+                    {retry.isPending && <Spinner />}
                     {retry.isPending ? "Solicitando nova tentativa…" : "Tentar novamente"}
                   </Button>
                   {retry.error && <FieldError>{retry.error.message}</FieldError>}

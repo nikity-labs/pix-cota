@@ -1,4 +1,4 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -43,6 +43,9 @@ function Receipt() {
           </a>
         </CardContent>
       </Card>
+      <Link className={buttonVariants({ variant: "ghost", size: "lg" })} to="/">
+        Voltar ao início
+      </Link>
     </>
   );
 }
