@@ -35,4 +35,22 @@ contract FundShareTest {
         );
         require(!minted && restricted.totalSupply() == 0);
     }
+
+    function testOnlyHolderCanBurnAndRedemptionCannotBeReplayed() public {
+        FundShare fund = new FundShare(address(this));
+        fund.subscribe(address(this), 3500, keccak256("purchase"));
+        fund.subscribe(address(1), 1000, keccak256("another-purchase"));
+        bytes32 request = keccak256("redemption");
+
+        fund.redeem(2500, request);
+        require(fund.redemptionBlocks(address(this), request) == block.number);
+        require(fund.balanceOf(address(this)) == 1000);
+        require(fund.balanceOf(address(1)) == 1000);
+
+        (bool replay,) = address(fund).call(abi.encodeCall(FundShare.redeem, (1000, request)));
+        (bool overdraft,) = address(fund).call(
+            abi.encodeCall(FundShare.redeem, (1500, keccak256("overdraw")))
+        );
+        require(!replay && !overdraft && fund.totalSupply() == 2000);
+    }
 }

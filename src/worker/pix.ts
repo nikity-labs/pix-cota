@@ -11,6 +11,7 @@ import { issuerConfigured, startSubscription } from "./subscription";
 const payment = z.object({
   chargeId: z.uuid(),
   amountCents: z.int().positive().max(maxInvestmentCents),
+  payerAccount: z.string().min(1),
 });
 const receipt = z.object({ pixPaidAt: z.iso.datetime() });
 
@@ -56,11 +57,12 @@ export const pix = new Hono<{ Bindings: Env }>().post(
     const charge = and(
       eq(orders.id, event.data.chargeId),
       eq(orders.amountCents, event.data.amountCents),
+      eq(orders.userId, event.data.payerAccount),
     );
     // An atomic conditional update also handles concurrent deliveries without changing the receipt.
     const [paid] = await db
       .update(orders)
-      .set({ pixPaidAt: new Date() })
+      .set({ pixPaidAt: new Date(), pixPayerAccount: event.data.payerAccount })
       .where(and(charge, isNull(orders.pixPaidAt)))
       .returning({ pixPaidAt: orders.pixPaidAt });
     const order =

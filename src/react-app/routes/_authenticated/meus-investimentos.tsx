@@ -3,15 +3,16 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FieldError } from "@/components/ui/field";
+import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { api, parse } from "@/lib/api";
 import { brl, sharesText } from "@/lib/fund-format";
 import { ordersQuery } from "@/lib/orders";
+import { redemptionsQuery, redemptionStatus } from "@/lib/redemptions";
 import { authClient } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { fundName, sharePriceCents, unitsPerShare } from "../../../shared/fund";
 
-const operationLabels = { application: "Aplicação" };
 const date = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 const historyLink = cn(buttonVariants({ variant: "link", size: "lg" }), "px-0");
 
@@ -31,11 +32,39 @@ function Investments() {
     refetchInterval: ({ state }) =>
       state.data?.some((order) => order.pixPaidAt && !order.shareTxHash) ? 2_000 : false,
   });
-  const operations = orders.map((order) => ({ order, type: "application" as const }));
+  const { data: redemptions = [] } = useQuery({
+    ...redemptionsQuery,
+    refetchInterval: ({ state }) =>
+      state.data?.some((item) => !item.paidAt && !item.failed) ? 2_000 : false,
+  });
+  const operations = [
+    ...orders.map((item) => ({
+      id: item.id,
+      createdAt: item.createdAt,
+      amountCents: item.amountCents,
+      shares: item.amountCents / item.sharePriceCents,
+      label: "Aplicação",
+      status: item.shareTxHash
+        ? "Concluída"
+        : item.pixPaidAt
+          ? "Em processamento"
+          : "Aguardando Pix",
+      complete: Boolean(item.shareTxHash),
+    })),
+    ...redemptions.map((item) => ({
+      id: item.id,
+      createdAt: item.createdAt,
+      amountCents: item.amountCents,
+      shares: item.units / unitsPerShare,
+      label: "Resgate",
+      status: redemptionStatus(item),
+      complete: Boolean(item.paidAt),
+    })),
+  ].toSorted((left, right) => right.createdAt.localeCompare(left.createdAt));
   const confirmed = orders.filter((order) => order.shareTxHash);
   const position = useQuery({
-    // An issuance that finishes while the history is open also triggers a new balance read.
-    queryKey: ["positions", confirmed.length],
+    // An issuance or redemption confirmation triggers a new balance read.
+    queryKey: ["positions", confirmed.length, redemptions.filter((item) => item.txHash).length],
     queryFn: () => parse(api.positions.$get()),
     staleTime: 0,
     retry: false,
@@ -71,13 +100,20 @@ function Investments() {
             <CardTitle>Sua posição</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2 sm:px-6">
-            <p className="text-2xl font-semibold tabular-nums" aria-live="polite">
+            <p
+              className="flex items-center gap-2 text-2xl font-semibold tabular-nums"
+              aria-live="polite"
+            >
+              {position.isPending && <Spinner />}
               {balanceText}
             </p>
             {positionValue !== undefined && <p>Valor da posição · {brl.format(positionValue)}</p>}
             <p className="text-muted-foreground">
               Preço da cota · {brl.format(sharePriceCents / 100)}
             </p>
+            <Link className={buttonVariants({ size: "lg" })} to="/resgate" search={{}}>
+              Resgatar
+            </Link>
           </CardContent>
         </Card>
         <Link
@@ -107,6 +143,7 @@ function Investments() {
           disabled={signOut.isPending}
           onClick={() => signOut.mutate()}
         >
+          {signOut.isPending && <Spinner />}
           Sair
         </Button>
       </header>
@@ -146,7 +183,8 @@ function Investments() {
         {(shares === undefined || shares === 0) && (
           <Card>
             <CardContent aria-live="polite" className="flex flex-col gap-1 sm:px-6">
-              <p className="font-medium">
+              <p className="flex items-center gap-2 font-medium">
+                {position.isPending && <Spinner />}
                 {shares === 0
                   ? hasInvestment
                     ? "Você está sem cotas neste fundo"
@@ -172,31 +210,29 @@ function Investments() {
         ) : (
           <Card className="py-0">
             <ul className="divide-y divide-border">
-              {operations.map(({ order: operation, type }) => (
+              {operations.map((operation) => (
                 <li key={operation.id} className="flex flex-col gap-1.5 px-4 pt-4 pb-2 sm:px-6">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <p className="font-semibold">{operationLabels[type]}</p>
-                      <StatusBadge success={Boolean(operation.shareTxHash)}>
-                        {operation.shareTxHash
-                          ? "Concluída"
-                          : operation.pixPaidAt
-                            ? "Em processamento"
-                            : "Aguardando Pix"}
-                      </StatusBadge>
+                      <p className="font-semibold">{operation.label}</p>
+                      <StatusBadge success={operation.complete}>{operation.status}</StatusBadge>
                     </div>
                     <p className="shrink-0 font-semibold tabular-nums">
                       {brl.format(operation.amountCents / 100)}
                     </p>
                   </div>
                   <p className="text-muted-foreground">
-                    {fundName} · {sharesText(operation.amountCents / operation.sharePriceCents)}
+                    {fundName} · {sharesText(operation.shares)}
                   </p>
                   <div className="flex flex-wrap items-center justify-between gap-x-4">
                     <time className="text-xs text-muted-foreground" dateTime={operation.createdAt}>
                       {date.format(new Date(operation.createdAt))}
                     </time>
-                    {operation.shareTxHash ? (
+                    {operation.label === "Resgate" ? (
+                      <Link className={historyLink} to="/resgate" search={{ id: operation.id }}>
+                        {operation.complete ? "Ver comprovante" : "Acompanhar resgate"}
+                      </Link>
+                    ) : operation.complete ? (
                       <Link className={historyLink} to="/recibo/$id" params={{ id: operation.id }}>
                         Ver comprovante
                       </Link>

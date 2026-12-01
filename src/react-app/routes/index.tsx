@@ -3,6 +3,7 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { FieldError } from "@/components/ui/field";
+import { Spinner } from "@/components/ui/spinner";
 import { authClient, sessionQuery } from "@/lib/session";
 
 export const Route = createFileRoute("/")({
@@ -44,6 +45,7 @@ function Home() {
       <Card>
         <CardContent className="flex flex-col gap-4 sm:px-6">
           <Button size="lg" disabled={login.isPending} onClick={() => login.mutate("anonymous")}>
+            {login.isPending && login.variables === "anonymous" && <Spinner />}
             Entrar como demonstração
           </Button>
           <div className="flex flex-col gap-2 border-t pt-4">
@@ -57,6 +59,7 @@ function Home() {
               aria-describedby="passkey-help"
               onClick={() => login.mutate("passkey")}
             >
+              {login.isPending && login.variables === "passkey" && <Spinner />}
               Entrar com passkey
             </Button>
             <Button
@@ -66,6 +69,7 @@ function Home() {
               aria-describedby="passkey-help"
               onClick={() => login.mutate("new-passkey")}
             >
+              {login.isPending && login.variables === "new-passkey" && <Spinner />}
               Criar conta com passkey
             </Button>
           </div>

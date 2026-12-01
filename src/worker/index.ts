@@ -9,8 +9,10 @@ import { createAuth, type SessionUser } from "./auth";
 import { createDb } from "./db";
 import { orders } from "./db/schema";
 import { pix, simulatePix } from "./pix";
+import { redemptionRoutes } from "./redemption-routes";
 import { issuerConfigured, startSubscription } from "./subscription";
 export { SubscribeOrder } from "./subscription";
+export { RedeemShares } from "./redemption";
 // Loaded on first use. A static import crashes the Workers Vitest runner at startup ("require is
 // not defined", from the CommonJS semver inside @zerodev/sdk), and keeps ZeroDev off cold starts.
 const wallet = () => import("./wallet");
@@ -26,6 +28,7 @@ const requireUser = createMiddleware<AppEnv>(async (c, next) => {
 
 const app = new Hono<AppEnv>()
   .basePath("/api")
+  .route("/redemptions", redemptionRoutes(requireUser))
   .route("/pix", pix)
   .on(["GET", "POST"], "/auth/*", (c) => createAuth(c.env).handler(c.req.raw))
   .get("/wallet", requireUser, async (c) =>
@@ -69,6 +72,7 @@ const app = new Hono<AppEnv>()
     const confirmed = await simulatePix(c.env, {
       chargeId: order.id,
       amountCents: order.amountCents,
+      payerAccount: c.var.user.id,
     });
     if (!confirmed) return c.json({ error: "Falha ao confirmar o Pix simulado." }, 500);
     return c.json(confirmed, 200);

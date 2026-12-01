@@ -5,6 +5,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { api, parse } from "@/lib/api";
 import { brl, receivedSharesText, sharesText } from "@/lib/fund-format";
@@ -105,6 +106,7 @@ function Purchase() {
             ) : (
               <>
                 <Button size="lg" disabled={pay.isPending} onClick={() => pay.mutate(order.id)}>
+                  {pay.isPending && <Spinner />}
                   {pay.isPending ? "Confirmando Pix…" : "Simular pagamento Pix"}
                 </Button>
                 {pay.error && pay.variables === order.id && (
@@ -185,6 +187,7 @@ function Purchase() {
                   disabled={createOrder.isPending}
                   onClick={() => createOrder.mutate(reviewCents)}
                 >
+                  {createOrder.isPending && <Spinner />}
                   {createOrder.isPending ? "Preparando Pix…" : "Prosseguir para o Pix"}
                 </Button>
                 <Button
@@ -233,7 +236,8 @@ function IssuanceStatus({ orderId, paidAt }: { orderId: string; paidAt: string }
 
   return (
     <>
-      <p className="text-muted-foreground">
+      <p className="flex items-center gap-2 text-muted-foreground" aria-live="polite">
+        {!issue.isError && <Spinner />}
         Estamos emitindo suas cotas. O comprovante aparece aqui quando estiver pronto.
       </p>
       {canRetry && (
