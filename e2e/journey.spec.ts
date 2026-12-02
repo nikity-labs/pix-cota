@@ -52,6 +52,11 @@ test("judge journey: demo login, fractional quote, Pix and persistent receipt", 
   await expect(page.getByText("25% de uma cota")).toBeVisible();
   await page.getByRole("button", { name: "Prosseguir para o Pix" }).click();
   await expect(page.getByRole("status")).toHaveText("Aguardando pagamento");
+  await expect(
+    page.getByText(
+      "Pagamento ainda não confirmado. As cotas só são emitidas após a confirmação do Pix.",
+    ),
+  ).toBeVisible();
   const orderId = z.uuid().parse(new URL(page.url()).searchParams.get("order"));
   const publicReceipt = `/recibo/${orderId}`;
   await page.reload();
@@ -185,6 +190,12 @@ test("redeems shares to the bank account shown before authorization", async ({ p
     createdAt: "2026-11-30T12:00:00.000Z",
     failed: false,
     destination,
+    custodyPayout: paid
+      ? {
+          origin: "Banco Exemplo · conta 0001-9 (fictícia)",
+          endToEndId: "E00000000SIM12345678901234567890",
+        }
+      : null,
   });
   await page.route("**/api/positions", (route) => route.fulfill({ json: { units } }));
   await page.route("**/api/redemptions", (route) =>
@@ -250,6 +261,12 @@ test("redeems shares to the bank account shown before authorization", async ({ p
   ).toBeVisible();
   await page.getByRole("link", { name: "Ver comprovante" }).click();
   await expect(page.getByRole("status")).toHaveText("Pix simulado enviado");
+  await expect(
+    page.getByText(
+      "Origem do Pix simulado · Banco Exemplo · conta 0001-9 (fictícia) · Código do comprovante E00000000SIM12345678901234567890",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText("Custódia Fundo Exemplo", { exact: false })).toHaveCount(0);
 });
 
 test("the production build is compiled by the React Compiler", () => {
@@ -282,6 +299,13 @@ test("the purchase shows saved results when the balance and order refresh fail",
   await page.getByRole("button", { name: "Revisar compra" }).click();
   await page.getByRole("button", { name: "Prosseguir para o Pix" }).click();
   await expect(page.getByRole("status")).toHaveText("Aguardando pagamento");
+  await expect(
+    page.getByText("Sem conexão no momento. Tentando atualizar novamente…"),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Simular pagamento Pix" }).click();
   await expect(page.getByRole("status")).toHaveText("Pix confirmado");
+  await page.unroute("**/api/orders");
+  await expect(
+    page.getByText("Sem conexão no momento. Tentando atualizar novamente…"),
+  ).toBeHidden();
 });

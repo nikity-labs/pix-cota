@@ -54,6 +54,51 @@ export const redemptions = sqliteTable(
   (table) => [index("redemptions_userId_idx").on(table.userId)],
 );
 
+// Idempotent simulated custody payout orders. Keyed by redemptionId so a redemption never pays twice.
+export const custodyPayouts = sqliteTable(
+  "custody_payouts",
+  {
+    redemptionId: text("redemption_id")
+      .primaryKey()
+      .references(() => redemptions.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    amountCents: integer("amount_cents").notNull(),
+    destinationAccount: text("destination_account").notNull(),
+    custodyAccount: text("custody_account").notNull(),
+    endToEndId: text("end_to_end_id").notNull().unique(),
+    txHash: text("tx_hash").notNull(),
+    eventBlock: integer("event_block").notNull(),
+    verifiedPriceCents: integer("verified_price_cents").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("custody_payouts_userId_idx").on(table.userId)],
+);
+
+export const redemptionAuditLogs = sqliteTable(
+  "redemption_audit_logs",
+  {
+    id: text("id").primaryKey(),
+    redemptionId: text("redemption_id")
+      .notNull()
+      .references(() => redemptions.id, { onDelete: "cascade" }),
+    step: text("step").notNull(),
+    status: text("status").notNull(),
+    detail: text("detail").notNull(),
+    txHash: text("tx_hash"),
+    eventBlock: integer("event_block"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("redemption_audit_logs_redemptionId_idx").on(table.redemptionId)],
+);
+
+export const evaluatorRateLimits = sqliteTable("evaluator_rate_limits", {
+  id: text("id").primaryKey(),
+  windowStartMs: integer("window_start_ms").notNull(),
+  requestCount: integer("request_count").notNull(),
+});
+
 // One Kernel smart account per user, created on first use. A demo account's wallet is owned by
 // `demoKey`, its own server-held key encrypted with WALLET_KEY_SECRET; a passkey account's by its
 // passkey (`demoKey` null). The address is stored so it's derived (an RPC call) only once.

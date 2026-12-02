@@ -13,13 +13,14 @@ import {
   keccak256,
   parseAbi,
   stringToHex,
+  toFunctionSelector,
   toHex,
 } from "viem";
 import { z } from "zod";
 import app from "./index";
 import { simulatePix } from "./pix";
 import { createDb } from "./db";
-import { orders, redemptions } from "./db/schema";
+import { custodyPayouts, orders, redemptions } from "./db/schema";
 import { redemptionAbi, redemptionId } from "../shared/redemption";
 import { eq } from "drizzle-orm";
 import { network } from "./test/setup";
@@ -119,6 +120,52 @@ describe("orders API", () => {
     expect(await list()).toEqual(paid);
   });
 
+  it("keeps an unconfirmed Pix order pending without issuing shares or exposing a receipt", async () => {
+    const contract = "0x2222222222222222222222222222222222222222";
+    const { cookie, userId } = await demoSignIn();
+    const created = await call("/api/orders", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ amountCents: 2_500 }),
+    });
+    expect(created.status).toBe(201);
+    const { id } = z.object({ id: z.uuid() }).parse(await created.json());
+
+    const queueIssuance = vi.fn(() => {
+      throw new Error("An unpaid order must not access the issuance workflow");
+    });
+    const configuredEnv = {
+      ...env,
+      FUND_SHARE_ADDRESS: contract,
+      PIMLICO_API_KEY: "test-pimlico",
+      SUBSCRIPTIONS: {
+        create: queueIssuance,
+        createBatch: queueIssuance,
+        deleteBatch: queueIssuance,
+        get: queueIssuance,
+      },
+      ISSUER_PRIVATE_KEY: `0x${"12".repeat(32)}`,
+    };
+    expect(
+      await simulatePix(configuredEnv, { chargeId: id, amountCents: 2_499, payerAccount: userId }),
+    ).toBeNull();
+
+    const issueRes = await app.request(
+      `${origin}/api/orders/${id}/issue`,
+      { method: "POST", headers: { cookie, host, origin } },
+      configuredEnv,
+    );
+    expect(issueRes.status).toBe(409);
+    expect(await issueRes.json()).toEqual({ error: "O Pix ainda não foi confirmado." });
+
+    expect(queueIssuance).not.toHaveBeenCalled();
+    expect((await call(`/api/receipts/${id}`)).status).toBe(404);
+    const list = await call("/api/orders", { headers: { cookie } });
+    expect(await list.json()).toMatchObject([
+      { id, amountCents: 2_500, pixPaidAt: null, shareTxHash: null, issuedAt: null },
+    ]);
+  });
+
   it("returns a typed 400 for bad input", async () => {
     const { cookie } = await demoSignIn();
     const res = await call("/api/orders", {
@@ -168,6 +215,8 @@ it("reconciles an issued Pix from its original transaction after an RPC failure"
     args: { paymentId: keccak256(stringToHex(id)), holder: walletAddress },
   });
   let unavailable = true;
+  let subscriptionReads = 0;
+  let blockChecks = 0;
   network.use(
     http.post("https://sepolia.base.org/", async ({ request }) => {
       const rpc = z.object({ id: z.number(), method: z.string() }).parse(await request.json());
@@ -179,10 +228,16 @@ it("reconciles an issued Pix from its original transaction after an RPC failure"
           error: { code: -32000, message: "temporarily unavailable" },
         });
       }
-      if (rpc.method === "eth_call")
+      if (rpc.method === "eth_call") {
+        subscriptionReads += 1;
         return HttpResponse.json({ jsonrpc: "2.0", id: rpc.id, result: toHex(42n, { size: 32 }) });
-      if (rpc.method === "eth_blockNumber")
-        return HttpResponse.json({ jsonrpc: "2.0", id: rpc.id, result: "0x2b" });
+      }
+      if (rpc.method === "eth_blockNumber") {
+        blockChecks += 1;
+        // First check observes the inclusion block; the second confirms the next block without a Workflow retry.
+        const result = blockChecks === 1 ? "0x2a" : "0x2b";
+        return HttpResponse.json({ jsonrpc: "2.0", id: rpc.id, result });
+      }
       expect(rpc.method).toBe("eth_getLogs");
       const log = {
         address: contract,
@@ -211,6 +266,8 @@ it("reconciles an issued Pix from its original transaction after an RPC failure"
     expect(await simulatePix(bindings, payment)).toBeTruthy();
     expect(await simulatePix(bindings, payment)).toBeTruthy();
     await instance.waitForStatus("complete");
+    expect(subscriptionReads).toBe(1);
+    expect(blockChecks).toBe(2);
     const list = await call("/api/orders", { headers: { cookie } });
     expect(await list.json()).toMatchObject([{ id, shareHolder: walletAddress, shareTxHash: tx }]);
     const receipt = await call(receiptPath);
@@ -233,6 +290,16 @@ it("pays only a matching redemption once and rejects a reverted operation", asyn
   const tx = `0x${"ab".repeat(32)}`;
   const requestId = redemptionId(id);
   const db = createDb(env.DB);
+  // Eligible holder: confirmed Pix subscription on the same contract, wallet and payer account.
+  await db.insert(orders).values({
+    userId,
+    amountCents: 2500,
+    pixPaidAt: new Date(),
+    pixPayerAccount: userId,
+    shareHolder: walletAddress,
+    shareContract: contract,
+    shareTxHash: `0x${"ef".repeat(32)}`,
+  });
   const draft = {
     id,
     userId,
@@ -268,21 +335,31 @@ it("pays only a matching redemption once and rejects a reverted operation", asyn
   expect((await call(path, { headers: other })).status).toBe(404);
   expect((await authorize(other.cookie)).status).toBe(404);
 
-  let matching = false;
+  let confirmed = false;
   let reverted = false;
   const topics = encodeEventTopics({
     abi: redemptionAbi,
     eventName: "Redeemed",
     args: { requestId, holder: walletAddress },
   });
+  const sharePriceSelector = toFunctionSelector("sharePriceCents()");
+  const subscriptionBlocksSelector = toFunctionSelector("subscriptionBlocks(bytes32)");
   network.use(
     http.post("https://sepolia.base.org/", async ({ request }) => {
-      const rpc = z.object({ id: z.number(), method: z.string() }).parse(await request.json());
+      const rpc = z
+        .object({ id: z.number(), method: z.string(), params: z.array(z.unknown()).optional() })
+        .parse(await request.json());
       const envelope = { jsonrpc: "2.0", id: rpc.id };
-      if (rpc.method === "eth_call")
+      if (rpc.method === "eth_call") {
+        const callParam = z.object({ data: z.string() }).safeParse(rpc.params?.[0]);
+        if (callParam.success && callParam.data.data.startsWith(subscriptionBlocksSelector))
+          return HttpResponse.json({ ...envelope, result: toHex(41n, { size: 32 }) });
+        if (callParam.success && callParam.data.data.startsWith(sharePriceSelector))
+          return HttpResponse.json({ ...envelope, result: toHex(10_000n, { size: 32 }) });
         return HttpResponse.json({ ...envelope, result: toHex(reverted ? 0n : 42n, { size: 32 }) });
+      }
       if (rpc.method === "eth_blockNumber")
-        return HttpResponse.json({ ...envelope, result: "0x2b" });
+        return HttpResponse.json({ ...envelope, result: confirmed ? "0x2b" : "0x2a" });
       expect(rpc.method).toBe("eth_getLogs");
       return HttpResponse.json({
         ...envelope,
@@ -290,10 +367,7 @@ it("pays only a matching redemption once and rejects a reverted operation", asyn
           {
             address: contract,
             topics,
-            data: encodeAbiParameters(
-              [{ type: "uint256" }, { type: "uint256" }],
-              [2500n, matching ? 10000n : 10001n],
-            ),
+            data: encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }], [2500n, 10000n]),
             blockNumber: "0x2a",
             blockHash: tx,
             transactionHash: tx,
@@ -331,15 +405,30 @@ it("pays only a matching redemption once and rejects a reverted operation", asyn
     const unpaid = await db.select().from(redemptions).where(eq(redemptions.id, id)).get();
     expect(unpaid).toMatchObject({ txHash: null, paidAt: null });
 
-    matching = true;
+    confirmed = true;
     expect((await authorize(cookie)).status).toBe(202);
     await instance.waitForStatus("complete");
     const receipt = await call(path, { headers: { cookie } });
     expect(receipt.status).toBe(200);
     const body: unknown = await receipt.json();
-    expect(body).toMatchObject({ id, amountCents: 2500, txHash: tx, paidAt: expect.any(String) });
+    expect(body).toMatchObject({
+      id,
+      amountCents: 2500,
+      txHash: tx,
+      paidAt: expect.any(String),
+      custodyPayout: {
+        origin: "Banco Exemplo · conta 0001-9 (fictícia)",
+        endToEndId: expect.stringMatching(/^E00000000SIM/),
+      },
+    });
+    expect(body).not.toHaveProperty("custodyPayout.custodyAccount");
     expect((await authorize(cookie)).status).toBe(202);
     expect(await (await call(path, { headers: { cookie } })).json()).toEqual(body);
+    const payouts = await db
+      .select()
+      .from(custodyPayouts)
+      .where(eq(custodyPayouts.redemptionId, id));
+    expect(payouts).toHaveLength(1);
   } finally {
     await instance.dispose();
   }

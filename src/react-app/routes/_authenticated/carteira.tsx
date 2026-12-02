@@ -26,14 +26,24 @@ function Purchase() {
   const navigate = Route.useNavigate();
   const { order: orderId } = Route.useSearch();
   const { queryClient } = Route.useRouteContext();
-  const { data: orders } = useSuspenseQuery({
+  const {
+    data: orders,
+    failureCount,
+    isRefetchError,
+  } = useSuspenseQuery({
     ...ordersQuery,
     refetchInterval: ({ state }) =>
-      state.data?.some((item) => item.id === orderId && item.pixPaidAt && !item.shareTxHash)
-        ? 2_000
+      state.data?.some(
+        (item) =>
+          item.id === orderId &&
+          !item.shareTxHash &&
+          (item.pixPaidAt || state.fetchFailureCount > 0),
+      )
+        ? 1_000
         : false,
   });
   const order = orders.find((item) => item.id === orderId);
+  const refreshFailed = isRefetchError || failureCount > 0;
   const [inputCents, setInputCents] = useState(0);
   const [invalid, setInvalid] = useState(false);
   const [reviewCents, setReviewCents] = useState<number | null>(null);
@@ -105,6 +115,10 @@ function Purchase() {
               <IssuanceStatus key={order.id} orderId={order.id} paidAt={order.pixPaidAt} />
             ) : (
               <>
+                <p className="text-sm text-muted-foreground">
+                  Pagamento ainda não confirmado. As cotas só são emitidas após a confirmação do
+                  Pix.
+                </p>
                 <Button size="lg" disabled={pay.isPending} onClick={() => pay.mutate(order.id)}>
                   {pay.isPending && <Spinner />}
                   {pay.isPending ? "Confirmando Pix…" : "Simular pagamento Pix"}
@@ -113,6 +127,11 @@ function Purchase() {
                   <FieldError>{pay.error.message}</FieldError>
                 )}
               </>
+            )}
+            {!order.shareTxHash && refreshFailed && (
+              <p className="text-sm text-muted-foreground" aria-live="polite">
+                Sem conexão no momento. Tentando atualizar novamente…
+              </p>
             )}
           </CardContent>
         </Card>

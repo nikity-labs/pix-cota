@@ -24,6 +24,21 @@ const abi = parseAbi([
 type Subscription = { orderId: string };
 const wallet = () => import("./wallet");
 const retries = { retries: { limit: 15, delay: "5 seconds", backoff: "linear" } } as const;
+const confirmationPollMs = 1_000;
+const confirmationChecks = 4;
+
+async function hasSecondConfirmation(
+  readBlockNumber: () => Promise<bigint>,
+  block: bigint,
+  remaining = confirmationChecks,
+): Promise<boolean> {
+  if ((await readBlockNumber()) > block) return true;
+  if (remaining <= 1) return false;
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, confirmationPollMs);
+  });
+  return hasSecondConfirmation(readBlockNumber, block, remaining - 1);
+}
 
 export function issuerConfigured(env: Env) {
   return (
@@ -79,6 +94,7 @@ async function issue(env: Env, address: Address, holder: Address, units: bigint,
       });
       const { success, receipt } = await client.waitForUserOperationReceipt({
         hash,
+        pollingInterval: confirmationPollMs,
         timeout: 25_000,
       });
       if (!success) throw new Error("Issuer UserOperation reverted");
@@ -95,7 +111,7 @@ async function issue(env: Env, address: Address, holder: Address, units: bigint,
 
   // The indexed payment exists exactly once. Its stored block lets retries recover the original
   // transaction even if the issuer lost the bundler response or D1 failed after the mint.
-  if ((await publicClient.getBlockNumber({ cacheTime: 0 })) <= block)
+  if (!(await hasSecondConfirmation(() => publicClient.getBlockNumber({ cacheTime: 0 }), block)))
     throw new Error("Waiting for a second Base Sepolia confirmation");
   const [log] = await publicClient.getContractEvents({
     ...reference,

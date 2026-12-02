@@ -18,6 +18,7 @@ export const Route = createFileRoute("/recibo/$id")({
 
 function Receipt() {
   const receipt = Route.useLoaderData();
+  const { id } = Route.useParams();
   return (
     <>
       <h1 className="page-title">Comprovante da aplicação</h1>
@@ -43,6 +44,13 @@ function Receipt() {
           </a>
         </CardContent>
       </Card>
+      <Link
+        className={buttonVariants({ variant: "outline", size: "lg" })}
+        to="/avaliadores"
+        search={{ order: id }}
+      >
+        Para avaliadores
+      </Link>
       <Link className={buttonVariants({ variant: "ghost", size: "lg" })} to="/">
         Voltar ao início
       </Link>

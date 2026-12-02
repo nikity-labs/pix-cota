@@ -8,14 +8,14 @@ import {
   type RpcUserOperation,
 } from "viem/account-abstraction";
 import { z } from "zod";
-import { pixBankAccount, unitsPerShare } from "../shared/fund";
+import { pixBankAccount, simulatedCustodyOrigin, unitsPerShare } from "../shared/fund";
 import { redemptionAbi, redemptionId, redemptionOperationHash } from "../shared/redemption";
 import type { SessionUser } from "./auth";
 import { createDb } from "./db";
-import { orders, redemptions } from "./db/schema";
+import { custodyPayouts, orders, redemptions } from "./db/schema";
 import { redemptionRejected, startRedemption } from "./redemption";
 
-type AppEnv = { Bindings: Env; Variables: { user: SessionUser } };
+type AppEnv = { Bindings: Env; Variables: { user: SessionUser; signedInAt: Date } };
 const signatureSchema = z
   .string()
   .max(4096)
@@ -113,7 +113,8 @@ export function redemptionRoutes(requireUser: MiddlewareHandler<AppEnv>) {
       return c.json({ units, priceCents, destination }, 200);
     })
     .get("/:id", async (c) => {
-      const row = await createDb(c.env.DB)
+      const db = createDb(c.env.DB);
+      const row = await db
         .select(status)
         .from(redemptions)
         .where(
@@ -125,8 +126,27 @@ export function redemptionRoutes(requireUser: MiddlewareHandler<AppEnv>) {
         )
         .get();
       if (!row) return c.json({ error: "Resgate não encontrado." }, 404);
-      const rejected = row.failed && (await redemptionRejected(c.env, row.id).catch(() => false));
-      return c.json({ ...receipt(row), rejected }, 200);
+      const [rejected, payout] = await Promise.all([
+        row.failed ? redemptionRejected(c.env, row.id) : Promise.resolve(false),
+        db
+          .select({
+            origin: custodyPayouts.custodyAccount,
+            endToEndId: custodyPayouts.endToEndId,
+          })
+          .from(custodyPayouts)
+          .where(eq(custodyPayouts.redemptionId, row.id))
+          .get(),
+      ]);
+      return c.json(
+        {
+          ...receipt(row),
+          rejected,
+          custodyPayout: payout
+            ? { origin: simulatedCustodyOrigin, endToEndId: payout.endToEndId }
+            : null,
+        },
+        200,
+      );
     })
     .post(
       "/prepare",

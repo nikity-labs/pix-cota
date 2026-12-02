@@ -24,7 +24,7 @@ export const test = base.extend<{ reset: void }, { server: TestHarness }>({
       await use(server);
       await server.close();
     },
-    { scope: "worker" },
+    { scope: "worker", timeout: 90_000 },
   ],
   baseURL: async ({ server }, use) => {
     const { url } = await server.listen();

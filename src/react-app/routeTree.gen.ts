@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
+import { Route as AvaliadoresRouteImport } from './routes/avaliadores'
 import { Route as AuthenticatedCarteiraRouteImport } from './routes/_authenticated/carteira'
 import { Route as AuthenticatedMeusInvestimentosRouteImport } from './routes/_authenticated/meus-investimentos'
 import { Route as AuthenticatedResgateRouteImport } from './routes/_authenticated/resgate'
@@ -23,6 +24,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AvaliadoresRoute = AvaliadoresRouteImport.update({
+  id: '/avaliadores',
+  path: '/avaliadores',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedCarteiraRoute = AuthenticatedCarteiraRouteImport.update({
@@ -49,6 +55,7 @@ const ReciboIdRoute = ReciboIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/avaliadores': typeof AvaliadoresRoute
   '/carteira': typeof AuthenticatedCarteiraRoute
   '/meus-investimentos': typeof AuthenticatedMeusInvestimentosRoute
   '/resgate': typeof AuthenticatedResgateRoute
@@ -56,6 +63,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/avaliadores': typeof AvaliadoresRoute
   '/carteira': typeof AuthenticatedCarteiraRoute
   '/meus-investimentos': typeof AuthenticatedMeusInvestimentosRoute
   '/resgate': typeof AuthenticatedResgateRoute
@@ -65,6 +73,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteWithChildren
+  '/avaliadores': typeof AvaliadoresRoute
   '/_authenticated/carteira': typeof AuthenticatedCarteiraRoute
   '/_authenticated/meus-investimentos': typeof AuthenticatedMeusInvestimentosRoute
   '/_authenticated/resgate': typeof AuthenticatedResgateRoute
@@ -73,13 +82,25 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/carteira' | '/meus-investimentos' | '/resgate' | '/recibo/$id'
+    | '/'
+    | '/avaliadores'
+    | '/carteira'
+    | '/meus-investimentos'
+    | '/resgate'
+    | '/recibo/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/carteira' | '/meus-investimentos' | '/resgate' | '/recibo/$id'
+  to:
+    | '/'
+    | '/avaliadores'
+    | '/carteira'
+    | '/meus-investimentos'
+    | '/resgate'
+    | '/recibo/$id'
   id:
     | '__root__'
     | '/'
     | '/_authenticated'
+    | '/avaliadores'
     | '/_authenticated/carteira'
     | '/_authenticated/meus-investimentos'
     | '/_authenticated/resgate'
@@ -89,6 +110,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
+  AvaliadoresRoute: typeof AvaliadoresRoute
   ReciboIdRoute: typeof ReciboIdRoute
 }
 
@@ -106,6 +128,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/avaliadores': {
+      id: '/avaliadores'
+      path: '/avaliadores'
+      fullPath: '/avaliadores'
+      preLoaderRoute: typeof AvaliadoresRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/carteira': {
@@ -158,6 +187,7 @@ const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
+  AvaliadoresRoute: AvaliadoresRoute,
   ReciboIdRoute: ReciboIdRoute,
 }
 export const routeTree = rootRouteImport

@@ -8,6 +8,7 @@ import { maxInvestmentCents } from "../shared/fund";
 import { createAuth, type SessionUser } from "./auth";
 import { createDb } from "./db";
 import { orders } from "./db/schema";
+import { evaluatorRoutes } from "./evaluator-routes";
 import { pix, simulatePix } from "./pix";
 import { redemptionRoutes } from "./redemption-routes";
 import { issuerConfigured, startSubscription } from "./subscription";
@@ -16,18 +17,20 @@ export { RedeemShares } from "./redemption";
 // Loaded on first use. A static import crashes the Workers Vitest runner at startup ("require is
 // not defined", from the CommonJS semver inside @zerodev/sdk), and keeps ZeroDev off cold starts.
 const wallet = () => import("./wallet");
-type AppEnv = { Bindings: Env; Variables: { user: SessionUser } };
+type AppEnv = { Bindings: Env; Variables: { user: SessionUser; signedInAt: Date } };
 
 // Router guards only hide screens; every data route checks the session here.
 const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   const session = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   if (!session) throw new HTTPException(401, { message: "Faça login para continuar." });
   c.set("user", session.user);
+  c.set("signedInAt", session.session.createdAt);
   await next();
 });
 
 const app = new Hono<AppEnv>()
   .basePath("/api")
+  .route("/evaluators", evaluatorRoutes(requireUser))
   .route("/redemptions", redemptionRoutes(requireUser))
   .route("/pix", pix)
   .on(["GET", "POST"], "/auth/*", (c) => createAuth(c.env).handler(c.req.raw))
@@ -57,6 +60,7 @@ const app = new Hono<AppEnv>()
         .values({
           userId: c.var.user.id,
           amountCents: c.req.valid("json").amountCents,
+          signedInAt: c.var.signedInAt,
         })
         .returning();
       return c.json(row, 201);

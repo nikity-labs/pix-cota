@@ -17,8 +17,12 @@ export function redemptionStatus(redemption: {
   paidAt: string | null;
   txHash: string | null;
   failed: boolean;
+  rejected?: boolean | null;
 }) {
   if (redemption.paidAt) return "Pix simulado enviado";
+  if (redemption.rejected === true) return "Resgate rejeitado na verificação";
+  if (redemption.failed && redemption.rejected === null)
+    return "Status temporariamente indisponível";
   if (redemption.failed) return "Resgate interrompido";
   return redemption.txHash ? "Enviando Pix simulado" : "Confirmando resgate";
 }

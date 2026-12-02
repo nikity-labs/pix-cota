@@ -24,6 +24,15 @@ function Redemption() {
   return (
     <>
       {id ? <Receipt key={id} id={id} /> : <RedemptionForm />}
+      {id && (
+        <Link
+          className={buttonVariants({ variant: "outline", size: "lg" })}
+          to="/avaliadores"
+          search={{ redemption: id }}
+        >
+          Para avaliadores
+        </Link>
+      )}
       <Link
         className={buttonVariants({ variant: "ghost", size: "lg" })}
         to="/meus-investimentos"
@@ -281,6 +290,12 @@ function Receipt({ id }: { id: string }) {
                 {sharesText(receipt.units / unitsPerShare)} no resgate · {fundName}
               </p>
               <p>Destino do Pix simulado · {receipt.destination}</p>
+              {receipt.custodyPayout && (
+                <p className="text-sm text-muted-foreground">
+                  Origem do Pix simulado · {receipt.custodyPayout.origin} · Código do comprovante{" "}
+                  {receipt.custodyPayout.endToEndId}
+                </p>
+              )}
               {receipt.paidAt && receipt.txHash && (
                 <a
                   className={buttonVariants({ variant: "link" })}
@@ -292,9 +307,18 @@ function Receipt({ id }: { id: string }) {
                 </a>
               )}
               {receipt.rejected && (
-                <p>A rede recusou este resgate. Confira o saldo antes de fazer um novo pedido.</p>
+                <p>
+                  Este resgate foi rejeitado após a verificação. Confira o comprovante e o saldo
+                  antes de criar um novo pedido.
+                </p>
               )}
-              {receipt.failed && !receipt.rejected && (
+              {receipt.failed && receipt.rejected === null && (
+                <p className="text-muted-foreground" role="status">
+                  Não foi possível confirmar o status agora. Atualize a página para consultar
+                  novamente.
+                </p>
+              )}
+              {receipt.failed && receipt.rejected === false && (
                 <>
                   <p className="text-muted-foreground">
                     Não foi possível concluir. Você pode tentar novamente com a mesma autorização.
