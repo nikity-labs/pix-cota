@@ -38,4 +38,4 @@ Type `vp`, never `npm`, `pnpm`, `npx` or `tsx`. `vp <name>` is a built-in; `vp r
 
 ## Deploy
 
-Pushing to `main` deploys: Workers Builds runs `vp run deploy`. Add secrets with `vp exec wrangler secret put NAME` and list them under `secrets.required` in `wrangler.jsonc`. No secrets or real personal data in the repo; all data is fictional.
+Pushing to `main` deploys: Workers Builds runs `vp run deploy`. Add secrets with `vp exec wrangler secret put NAME` and list them under `secrets.required` in `wrangler.jsonc`. No secrets, real personal data, personal file paths, handoffs or local work logs in the repo; all data is fictional.
