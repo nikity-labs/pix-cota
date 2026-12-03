@@ -10,6 +10,13 @@ test("judge journey: demo login, fractional quote, Pix and persistent receipt", 
   await page.route("**/api/positions", (route) => route.fulfill({ json: { units } }));
   await page.goto("/carteira");
   await expect(page).toHaveURL("/");
+  const biometricsHelp = /entrar ou criar seu acesso.*cada compra e resgate à parte/;
+  await expect(
+    page.getByRole("button", { name: "Entrar com biometria" }),
+  ).toHaveAccessibleDescription(biometricsHelp);
+  await expect(
+    page.getByRole("button", { name: "Criar acesso com biometria" }),
+  ).toHaveAccessibleDescription(biometricsHelp);
 
   await page.getByRole("button", { name: "Entrar como demonstração" }).click();
   await expect(page).toHaveURL("/meus-investimentos");
@@ -17,8 +24,9 @@ test("judge journey: demo login, fractional quote, Pix and persistent receipt", 
   await expect(page.getByText("0 cotas", { exact: true })).toBeVisible();
   await expect(page.getByText("Você ainda não tem investimentos")).toBeVisible();
   await expect(page.getByText("Nenhuma operação ainda.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Novo investimento" })).toHaveCount(0);
-  await page.getByRole("link", { name: "Fazer meu primeiro investimento" }).click();
+  await expect(page.getByRole("link", { name: "Resgatar" })).toHaveCount(0);
+  const invest = page.getByRole("link", { name: "Investir", exact: true });
+  await invest.click();
   const investment = page.getByLabel("Quanto você quer investir?");
   const review = page.getByRole("button", { name: "Revisar compra" });
   await expect(investment).toHaveAttribute("inputmode", "numeric");
@@ -75,10 +83,9 @@ test("judge journey: demo login, fractional quote, Pix and persistent receipt", 
   await expect(page.getByRole("status")).toHaveText("Pix confirmado");
   await expect(page.getByText("0,25 cota no pedido")).toBeVisible();
   const back = page.getByRole("link", { name: "Voltar aos meus investimentos" });
-  const fund = page.getByRole("link", { name: /Fundo Exemplo/ });
   await back.click();
   await expect(page.getByText("Em processamento", { exact: true })).toBeVisible();
-  await expect(fund).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Resgatar" })).toHaveCount(0);
   await page.getByRole("link", { name: "Acompanhar aplicação" }).click();
   await expect(page.getByText(/Estamos emitindo suas cotas/)).toBeVisible();
   const hash = `0x${"ab".repeat(32)}`;
@@ -103,21 +110,31 @@ test("judge journey: demo login, fractional quote, Pix and persistent receipt", 
   await expect(page.getByText("0,25 cota recebida")).toBeVisible();
   await expect(page.getByText("Tempo total desde o login")).toHaveCount(0);
   const explorer = page.getByRole("link", { name: "Conferir no BaseScan" });
+  await expect(explorer).toHaveCount(0);
+  const verify = page.getByRole("link", { name: "Conferir", exact: true });
+  await expect(verify).toHaveAttribute("href", publicReceipt);
+  await expect(page.getByRole("link", { name: "Para avaliadores" })).toHaveAttribute(
+    "href",
+    `/avaliadores?order=${orderId}`,
+  );
+  await verify.click();
   await expect(explorer).toHaveAttribute("href", `https://sepolia.basescan.org/tx/${hash}`);
-  await expect(explorer).toHaveAttribute("target", "_blank");
+  await page.goBack();
 
   await back.click();
-  await expect(fund).toContainText("0,25 cota");
-  await fund.click();
-  await expect(page.getByText("Sua posição")).toBeVisible();
-  await expect(page.getByText(/Valor da posição · R\$\s25,00/)).toBeVisible();
-  await page.getByRole("link", { name: "Resgatar" }).click();
-  await expect(page.getByText("Você não tem cotas disponíveis para resgate.")).toBeVisible();
-  await page.getByRole("link", { name: "Voltar ao fundo" }).click();
-  await expect(page.getByText("Sua posição")).toBeVisible();
-  await back.click();
-  await expect(page.getByRole("link", { name: "Fazer meu primeiro investimento" })).toHaveCount(0);
-  await page.getByRole("link", { name: "Novo investimento" }).click();
+  const position = page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", { name: "Sua posição" }),
+  });
+  await expect(position.getByText("0,25 cota", { exact: true })).toBeVisible();
+  await expect(position.getByText(/^R\$\s25,00$/)).toBeVisible();
+  await expect(position.getByText("Nenhuma cota disponível para resgate.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Resgatar" })).toHaveCount(0);
+  await page.route("**/api/redemptions/offer", (route) => route.abort("failed"));
+  await page.reload();
+  await expect(position.getByText("Não foi possível consultar o resgate.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Resgatar" })).toHaveCount(0);
+  await page.unroute("**/api/redemptions/offer");
+  await invest.click();
   await investment.fill("10000");
   await review.click();
   await page.getByRole("button", { name: "Prosseguir para o Pix" }).click();
@@ -132,12 +149,9 @@ test("judge journey: demo login, fractional quote, Pix and persistent receipt", 
     .run();
   await expect(page.getByRole("status")).toHaveText("Aplicação concluída");
   await back.click();
-  await expect(fund).toHaveCount(1);
-  await expect(fund).toContainText("1,25 cotas");
-  await expect(fund).toContainText(/R\$\s125,00/);
-  const funds = page.getByRole("region", { name: "Seus fundos" });
-  await expect(funds.getByText("1,25 cotas", { exact: true })).toHaveCount(1);
-  await expect(funds.getByText("Valor da posição", { exact: true })).toHaveCount(1);
+  await expect(position.getByText("1,25 cotas", { exact: true })).toBeVisible();
+  await expect(position.getByText(/^R\$\s125,00$/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Seus fundos" })).toHaveCount(0);
   await expect(page.getByText("Concluída", { exact: true })).toHaveCount(2);
   const receipts = page.getByRole("link", { name: "Ver comprovante" });
   await expect(receipts).toHaveCount(2);
@@ -222,8 +236,8 @@ test("redeems shares to the bank account shown before authorization", async ({ p
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Entrar como demonstração" }).click();
-  await page.getByRole("link", { name: /Fundo Exemplo/ }).click();
   await page.getByRole("link", { name: "Resgatar" }).click();
+  await expect(page).toHaveURL("/resgate");
   const amount = page.getByLabel("Quanto você quer resgatar?");
   await expect(amount).toHaveAttribute("inputmode", "numeric");
   await expect(page.getByText(/^R\$\s100,00 por cota$/)).toBeVisible();
@@ -251,14 +265,15 @@ test("redeems shares to the bank account shown before authorization", async ({ p
   units = "0";
   await expect(page.getByRole("heading", { name: "Comprovante do resgate" })).toBeVisible();
   await expect(page.getByRole("status")).toHaveText("Pix simulado enviado");
+  await expect(page.getByRole("link", { name: /Conferir/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Para avaliadores" })).toHaveAttribute(
+    "href",
+    `/avaliadores?redemption=${id}`,
+  );
   await expect(page.getByRole("status").locator('[data-slot="spinner"]')).toHaveCount(0);
   await page.getByRole("link", { name: "Voltar aos meus investimentos" }).click();
-  await expect(
-    page
-      .getByText("Você está sem cotas neste fundo")
-      .or(page.getByText("0 cotas", { exact: true }))
-      .first(),
-  ).toBeVisible();
+  await expect(page.getByText("0 cotas", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Resgatar" })).toHaveCount(0);
   await page.getByRole("link", { name: "Ver comprovante" }).click();
   await expect(page.getByRole("status")).toHaveText("Pix simulado enviado");
   await expect(
@@ -277,6 +292,19 @@ test("the production build is compiled by the React Compiler", () => {
   expect(readFileSync(`${dir}/${chunk}`, "utf8")).toContain("react.memo_cache_sentinel");
 });
 
+test("a connection failure shows a plain Portuguese message and can be retried", async ({
+  page,
+}) => {
+  await page.route("**/api/orders", (route) => route.abort("failed"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Entrar como demonstração" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Não foi possível carregar esta página.");
+
+  await page.unroute("**/api/orders");
+  await page.getByRole("button", { name: "Tentar novamente" }).click();
+  await expect(page.getByRole("heading", { name: "Sua posição" })).toBeVisible();
+});
+
 test("the purchase shows saved results when the balance and order refresh fail", async ({
   page,
 }) => {
@@ -288,7 +316,9 @@ test("the purchase shows saved results when the balance and order refresh fail",
   await page.getByRole("button", { name: "Entrar como demonstração" }).click();
   expect((await balanceFailure).status()).toBe(500);
   await expect(page.getByText("Saldo indisponível")).toBeVisible();
-  await page.getByRole("link", { name: "Fazer meu primeiro investimento" }).click();
+  await expect(page.getByText(/^R\$\s0,00$/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Resgatar" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Investir", exact: true }).click();
 
   await page.getByLabel("Quanto você quer investir?").fill("10000");
   await page.route("**/api/orders", (route) =>

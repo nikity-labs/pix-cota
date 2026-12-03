@@ -31,18 +31,17 @@ No contexto da Glina, a tokenização reduz o custo operacional que historicamen
 
 Abra [https://pix-cota.luizfneves.com](https://pix-cota.luizfneves.com) em uma **janela anônima** (desktop ou celular):
 
-1. **Entrar em 1 toque:** clique em **Entrar como demonstração** (não pede cadastro nem dados pessoais). Quem quiser testar a biometria do aparelho em HTTPS também pode usar **Criar conta com passkey** / **Entrar com passkey**.
+1. **Entrar em 1 toque:** clique em **Entrar como demonstração** (não pede cadastro nem dados pessoais). Para testar a biometria do aparelho em HTTPS, use **Criar acesso com biometria** ou **Entrar com biometria**.
 2. **Comprar cotas (Pix simulado → Base Sepolia em ~7–9 s):**
-   - Toque em **Fazer meu primeiro investimento** (ou **Novo investimento**).
+   - Toque em **Investir** em **Meus investimentos**.
    - Digite `2500` (`R$ 25,00`) e toque em **Revisar compra** (mostra `0,25 cota`, `25% de uma cota`, a `R$ 100,00` por cota).
    - Toque em **Prosseguir para o Pix** e depois em **Simular pagamento Pix**.
-   - Acompanhe o status **Pix confirmado** → emissão automática na Base Sepolia → **Comprovante da aplicação** com link **Conferir no BaseScan** e **Para avaliadores**.
-   - O recibo público pode ser aberto sem login em `/recibo/<id-do-pedido>`.
+   - Acompanhe o status **Pix confirmado** até o **Comprovante da aplicação**. **Conferir** abre o recibo público em `/recibo/<id-do-pedido>`, onde fica o link para o BaseScan.
 3. **Resgatar cotas (autorização em português → verificador determinístico → custódia simulada):**
-   - Volte para **Meus investimentos**, abra **Fundo Exemplo (fictício)** e toque em **Resgatar**.
+   - Volte para **Meus investimentos** e toque em **Resgatar** se houver cotas disponíveis.
    - Escolha o valor (ou toque em **Resgatar tudo**), clique em **Revisar resgate** e leia exatamente o que está sendo autorizado: quantidade de cotas, valor a receber, conta de destino fictícia e confirmação de que não há custo.
    - Toque em **Autorizar resgate** (em contas passkey, a biometria do aparelho assina a `UserOperation`; em conta demonstração, o servidor assina com a chave dedicada da sessão após a mesma confirmação).
-   - Aguarde a queima na Base Sepolia e a validação determinística do serviço verificador; o comprovante exibe **Pix simulado enviado**, código do comprovante da conta de custódia fictícia e link no BaseScan.
+   - Aguarde a queima na Base Sepolia e a validação do serviço verificador. O comprovante exibe **Pix simulado enviado** e o código do comprovante da conta de custódia fictícia. O link para o BaseScan fica em **Para avaliadores**.
 4. **Verificar falhas ao vivo no painel dos avaliadores:**
    - Abra [https://pix-cota.luizfneves.com/avaliadores](https://pix-cota.luizfneves.com/avaliadores) (ou clique em **Para avaliadores** em qualquer recibo).
    - Confira os endereços da carteira inteligente e do contrato `FundShare`, a linha do tempo cronometrada (_Automático_ vs. _Sua decisão_), a trilha de auditoria do verificador de resgate e dispare os 3 casos de falha ao vivo:
@@ -84,7 +83,7 @@ Medição real executada em `https://pix-cota.luizfneves.com` contra a Base Sepo
   - **29 testes do Worker (Vitest + Cloudflare `workerd` + MSW):** pedidos, webhook Pix HMAC e idempotência, reconciliação após falha de RPC, verificador de custódia (cotista inelegível, divergência de preço no bloco, replay, reversão on-chain), painel dos avaliadores (controle de acesso, rate limit, 3 casos de falha) e Cron Trigger diário de saúde.
   - **3 testes Solidity (Hardhat):** emissão fracionada, bloqueio de pagamento duplicado, restrição ao emissor, bloqueio de transferências entre terceiros e proteção contra replay no resgate.
 - **Testes ponta a ponta em navegador (`vp run e2e`):**
-  - **6 testes Playwright sobre o build de produção:** jornada completa de compra e recibo público, resgate com verificação de conta de destino e custódia, painel dos avaliadores com os 3 cenários de falha ao vivo, resiliência a falha temporária de API e verificação do React Compiler.
+  - **7 testes Playwright sobre o build de produção:** jornada completa de compra e recibo público, resgate com verificação de conta de destino e custódia, painel dos avaliadores com os 3 cenários de falha ao vivo, resiliência a falha temporária de API e verificação do React Compiler.
 - **Validação ao vivo na Base Sepolia:** compra, recibo público, resgate com saldo zerado e os 3 cenários de falha validados diretamente em `https://pix-cota.luizfneves.com`.
 
 ---

@@ -104,14 +104,13 @@ function Purchase() {
             </div>
             {order.shareTxHash ? (
               <div className="flex flex-col items-start gap-1">
-                <a
+                <Link
                   className={cn(buttonVariants({ variant: "link", size: "lg" }), "self-start px-0")}
-                  href={`https://sepolia.basescan.org/tx/${order.shareTxHash}`}
-                  target="_blank"
-                  rel="noreferrer"
+                  to="/recibo/$id"
+                  params={{ id: order.id }}
                 >
-                  Conferir no BaseScan
-                </a>
+                  Conferir
+                </Link>
                 <Link
                   className={cn(buttonVariants({ variant: "link", size: "lg" }), "self-start px-0")}
                   to="/avaliadores"

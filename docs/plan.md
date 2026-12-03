@@ -20,11 +20,11 @@ So the investor never sees a seed phrase, gas, the word blockchain, a wallet add
 
 ## The journey
 
-1. **Sign in.** "Entrar como demonstração" signs in with one tap and asks for no data. The passkey route is "Criar conta com passkey" or "Entrar com passkey". A plain line before each passkey prompt says what it does and doesn't authorise. There is no recovery phrase and no wallet setup screen.
-2. **Choose.** One fund, "Fundo Exemplo (fictício)", with its current share price. Before paying, the screen shows the amount, how many shares it buys and the price.
+1. **Sign in.** "Entrar como demonstração" signs in with one tap and asks for no data. A note above "Entrar com biometria" and "Criar acesso com biometria" explains what the device prompt authorises and that purchases and redemptions require separate confirmation.
+2. **Invest.** Each mandate has one offshore investment structure. From "Meus investimentos", the client picks an amount with "Investir". Before paying, the screen shows the amount, the number of shares and the current share price for the fictional structure.
 3. **Pay.** A simulated Pix charge that looks like a real one: a QR code and a copia-e-cola code. Their payload is clearly fictional, so no real bank app can pay it. A "Pagar (simulado)" button plays the bank, paying from a fictional user's CPF.
-4. **Issuance and receipt.** After the Pix is confirmed, show "Pix confirmado" and explain that the shares are being issued. When issuance is confirmed, show "Aplicação concluída" with the receipt immediately below it. Both the in-app receipt and the public receipt at its own URL show the amount paid, the shares received and "Conferir no BaseScan".
-5. **My investment.** The balance and its value, read from the shares themselves, not from our database.
+4. **Issuance and receipt.** After the Pix is confirmed, show "Pix confirmado" and explain that the shares are being issued. When issuance is confirmed, show "Aplicação concluída" with the amount paid and the shares received. "Conferir" opens the public receipt, which has its own URL and a "Conferir no BaseScan" link.
+5. **My investment.** "Meus investimentos" shows the client's position directly, with the share balance read from the network and its value. "Investir" starts a purchase and "Resgatar" opens the form when there are shares available for redemption. The history below the position provides access to receipts and pending operations.
 6. **Redeem.** First, a plain authorisation of exactly what gets signed: the number of shares, the price, the total, the account the money goes to, and that it costs nothing. Then the passkey signs. For a demo account, the server signs after the same confirmation. The reais arrive by Pix, and a receipt shows the amount, the shares redeemed and the payout status.
 7. **Protect access.** "Adicionar uma pessoa de confiança" names a guardian.
    - **Lost phone:** on a new phone, "Recuperar acesso" creates a new passkey and a recovery link to send to the guardian. The guardian opens it in their own account and approves. The wallet then belongs to the new passkey and account, shares included.
@@ -90,10 +90,10 @@ Each order and redemption has a "Para avaliadores" panel. It shows:
 
 Each was weighed against the criteria above and adds nothing they reward:
 
-- **More than one fund.** It proves nothing the first doesn't, and a choice screen slows the journey.
+- **Fund catalogue.** The mandate defines the investment structure and the client chooses the amount.
 - **E-mail login.** D-8 accepts "e-mail ou biometria", and the passkey is the biometrics option. E-mail would add a code step.
 - **A KYC flow.** The Pix payer already identifies the investor.
-- **Transfers between investors.** D-8 doesn't ask for them, and the regulation above bars them for open-ended funds. A secondary market is a different challenge (D-9).
+- **Transfers between investors.** D-8 covers investment and redemption. A secondary market is a different challenge (D-9).
 - **Admin screens, mainnet.**
 
 ## The submission

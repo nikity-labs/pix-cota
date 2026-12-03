@@ -20,20 +20,14 @@ function Home() {
   const login = useMutation({
     mutationFn: async (method: "passkey" | "anonymous" | "new-passkey") => {
       const { error } = await authClient.signIn[method === "passkey" ? "passkey" : "anonymous"]();
-      if (error) {
-        throw new Error(
-          method === "passkey"
-            ? "Não foi possível confirmar o acesso no seu aparelho. Tente novamente."
-            : "Não foi possível entrar agora. Tente novamente.",
-        );
-      }
+      if (error) throw new Error("Falha ao entrar.", { cause: error });
       if (method !== "new-passkey") return;
       // A new account is a fresh session that registers a passkey (better-auth's plugin requires a
       // session); the passkey then owns the account's wallet from creation.
       const added = await authClient.passkey.addPasskey();
       if (added.error) {
         await authClient.signOut();
-        throw new Error("Não foi possível cadastrar o acesso no seu aparelho. Tente novamente.");
+        throw new Error("Falha ao criar o acesso.", { cause: added.error });
       }
     },
     onSuccess: async () => {
@@ -55,31 +49,40 @@ function Home() {
             Entrar como demonstração
           </Button>
           <div className="flex flex-col gap-2 border-t pt-4">
-            <p id="passkey-help" className="text-sm text-muted-foreground">
-              Use a biometria ou o código do seu aparelho para confirmar o acesso à sua conta.
+            <p id="biometrics-help" className="flex flex-col gap-1 text-sm text-muted-foreground">
+              <span>Use a biometria para entrar ou criar seu acesso.</span>
+              <span>Você confirma cada compra e resgate à parte.</span>
             </p>
             <Button
               size="lg"
               variant="outline"
               disabled={login.isPending}
-              aria-describedby="passkey-help"
+              aria-describedby="biometrics-help"
               onClick={() => login.mutate("passkey")}
             >
               {login.isPending && login.variables === "passkey" && <Spinner />}
-              Entrar com passkey
+              Entrar com biometria
             </Button>
             <Button
               size="lg"
-              variant="ghost"
+              variant="outline"
               disabled={login.isPending}
-              aria-describedby="passkey-help"
+              aria-describedby="biometrics-help"
               onClick={() => login.mutate("new-passkey")}
             >
               {login.isPending && login.variables === "new-passkey" && <Spinner />}
-              Criar conta com passkey
+              Criar acesso com biometria
             </Button>
           </div>
-          {login.error && <FieldError>{login.error.message}</FieldError>}
+          {login.isError && (
+            <FieldError>
+              {login.variables === "new-passkey"
+                ? "Não foi possível cadastrar o acesso no seu aparelho. Tente novamente."
+                : login.variables === "passkey"
+                  ? "Não foi possível confirmar o acesso no seu aparelho. Tente novamente."
+                  : "Não foi possível entrar agora. Tente novamente."}
+            </FieldError>
+          )}
         </CardContent>
       </Card>
     </>

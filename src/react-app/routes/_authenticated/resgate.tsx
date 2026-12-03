@@ -33,12 +33,8 @@ function Redemption() {
           Para avaliadores
         </Link>
       )}
-      <Link
-        className={buttonVariants({ variant: "ghost", size: "lg" })}
-        to="/meus-investimentos"
-        search={id ? {} : { fundo: "exemplo" }}
-      >
-        {id ? "Voltar aos meus investimentos" : "Voltar ao fundo"}
+      <Link className={buttonVariants({ variant: "ghost", size: "lg" })} to="/meus-investimentos">
+        Voltar aos meus investimentos
       </Link>
     </>
   );
@@ -295,16 +291,6 @@ function Receipt({ id }: { id: string }) {
                   Origem do Pix simulado · {receipt.custodyPayout.origin} · Código do comprovante{" "}
                   {receipt.custodyPayout.endToEndId}
                 </p>
-              )}
-              {receipt.paidAt && receipt.txHash && (
-                <a
-                  className={buttonVariants({ variant: "link" })}
-                  href={`https://sepolia.basescan.org/tx/${receipt.txHash}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Conferir no BaseScan
-                </a>
               )}
               {receipt.rejected && (
                 <p>

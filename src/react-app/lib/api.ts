@@ -8,10 +8,14 @@ export const api = hc<AppType>("/").api;
 // Hono's DetailedError keeps the response body in detail.data; ours is { error } (see app.onError).
 const workerError = z.object({ detail: z.object({ data: z.object({ error: z.string() }) }) });
 
-// parseResponse, but a failed call throws the Worker's own message (in Portuguese) instead of
-// Hono's "500 Internal Server Error".
+// Keep the Worker's Portuguese messages and use plain language when no message came back.
 export const parse: typeof parseResponse = (res) =>
   parseResponse(res).catch((e: unknown): never => {
     const parsed = workerError.safeParse(e);
-    throw parsed.success ? new Error(parsed.data.detail.data.error) : e;
+    throw new Error(
+      parsed.success
+        ? parsed.data.detail.data.error
+        : "Não foi possível concluir. Tente novamente.",
+      { cause: e },
+    );
   });
