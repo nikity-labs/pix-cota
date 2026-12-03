@@ -9,7 +9,9 @@ test("evaluators panel runs all three failure cases live and displays journey st
   await expect(page.getByRole("heading", { name: "Para avaliadores" })).toBeVisible();
   await expect(page.getByText("Casos de falha ao vivo")).toBeVisible();
 
-  await page.getByRole("button", { name: "Simular pagamento não confirmado" }).click();
+  const unconfirmed = page.getByRole("button", { name: "Simular pagamento não confirmado" });
+  await expect(unconfirmed).toHaveCSS("white-space", "normal");
+  await unconfirmed.click();
   await expect(page.getByText(/Pagamento não confirmado:/)).toBeVisible();
 
   await page.getByRole("button", { name: "Simular rede fora do ar" }).click();

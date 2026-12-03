@@ -257,7 +257,7 @@ function EvaluatorPanel({ userId }: { userId: string }) {
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3 sm:px-6">
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid gap-2 sm:grid-cols-3 [&>button]:min-w-0 [&>button]:py-2 [&>button]:whitespace-normal">
                 <Button
                   size="lg"
                   variant="outline"
