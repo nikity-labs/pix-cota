@@ -103,14 +103,23 @@ function Purchase() {
               </p>
             </div>
             {order.shareTxHash ? (
-              <a
-                className={cn(buttonVariants({ variant: "link", size: "lg" }), "self-start px-0")}
-                href={`https://sepolia.basescan.org/tx/${order.shareTxHash}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Conferir no BaseScan
-              </a>
+              <div className="flex flex-col items-start gap-1">
+                <a
+                  className={cn(buttonVariants({ variant: "link", size: "lg" }), "self-start px-0")}
+                  href={`https://sepolia.basescan.org/tx/${order.shareTxHash}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Conferir no BaseScan
+                </a>
+                <Link
+                  className={cn(buttonVariants({ variant: "link", size: "lg" }), "self-start px-0")}
+                  to="/avaliadores"
+                  search={{ order: order.id }}
+                >
+                  Para avaliadores
+                </Link>
+              </div>
             ) : order.pixPaidAt ? (
               <IssuanceStatus key={order.id} orderId={order.id} paidAt={order.pixPaidAt} />
             ) : (

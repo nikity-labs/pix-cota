@@ -20,14 +20,20 @@ function Home() {
   const login = useMutation({
     mutationFn: async (method: "passkey" | "anonymous" | "new-passkey") => {
       const { error } = await authClient.signIn[method === "passkey" ? "passkey" : "anonymous"]();
-      if (error) throw new Error(error.message ?? "Falha ao entrar.");
+      if (error) {
+        throw new Error(
+          method === "passkey"
+            ? "Não foi possível confirmar o acesso no seu aparelho. Tente novamente."
+            : "Não foi possível entrar agora. Tente novamente.",
+        );
+      }
       if (method !== "new-passkey") return;
       // A new account is a fresh session that registers a passkey (better-auth's plugin requires a
       // session); the passkey then owns the account's wallet from creation.
       const added = await authClient.passkey.addPasskey();
       if (added.error) {
         await authClient.signOut();
-        throw new Error(added.error.message ?? "Falha ao criar a passkey.");
+        throw new Error("Não foi possível cadastrar o acesso no seu aparelho. Tente novamente.");
       }
     },
     onSuccess: async () => {

@@ -272,7 +272,10 @@ export function redemptionRoutes(requireUser: MiddlewareHandler<AppEnv>) {
           try {
             if (!(await startRedemption(c.env, row.id)))
               return c.json(
-                { error: "A rede recusou este resgate. Confira o saldo e revise um novo pedido." },
+                {
+                  error:
+                    "Não foi possível concluir este resgate. Confira o saldo e revise um novo pedido.",
+                },
                 409,
               );
           } catch {

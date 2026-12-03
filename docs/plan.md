@@ -50,30 +50,27 @@ Each order and redemption has a "Para avaliadores" panel. It shows:
 - **Wallets** are Kernel smart accounts with gas sponsored by Pimlico. A demo account's wallet is signed by a key the server keeps encrypted. A passkey account's wallet is owned by its passkey.
 - **Guardians** follow ZeroDev's documented recovery for Kernel. The passkey installs the recovery module through enable mode, and the guardian's signer is held by the guardian's own account. (Verify the documented guardian types for Kernel 0.3.1 before building.) When recovery completes, the D1 wallet row moves to the new account.
 - **Contracts** are built on OpenZeppelin and compiled and tested with Hardhat:
-  - **`BRLT`** is a fictional tokenised real. It stands for the reais held in the simulated custody account.
-  - **`FundShare`** is the fund's share token.
-    - **Subscribing.** `subscribe(holder, amount, paymentId)` is issuer-only. In one transaction it mints the shares to the holder, mints the matching `BRLT` into the fund's reserve, and marks the holder eligible.
-    - **No double mint.** A repeated `paymentId` reverts, so "the same payment never mints twice" holds on-chain.
-    - **No transfers.** Shares cannot be transferred: they leave only by redemption. That is how real open-ended fund shares work in Brazil: CVM Resolution 175, art. 16, bars assigning or transferring them outside narrow exceptions such as succession. It also means shares never reach an ineligible address. Guardian recovery changes the wallet's owner and moves no shares.
-    - **Redeeming.** `redeem(shares)` reverts unless the holder is eligible and within the daily movement limit. In one transaction or not at all, it burns the shares, moves the matching `BRLT` from the reserve to the custody account, and emits `Redeemed(holder, shares, price)`.
-    - **Price changes.** The issuer updates the share price, minting or burning `BRLT` in the reserve to match, which models the fund's return.
-    - **Invariant:** the reserve always equals the shares in circulation times the share price.
-    - **Privacy:** only an eligibility flag goes on-chain, never a CPF or its hash.
+  - **`FundShare`** (`contracts/FundShare.sol`) is the fund's share token (`decimals = 4`, fixed `sharePriceCents = 10_000` in the deployed testnet version):
+    - **Subscribing.** `subscribe(holder, units, paymentId)` is issuer-only. It mints the shares to the holder and records `subscriptionBlocks[paymentId]`.
+    - **No double mint.** A repeated `paymentId` reverts (`PaymentAlreadyUsed`), so "the same payment never mints twice" holds on-chain.
+    - **No transfers.** Shares cannot be transferred (`TransfersDisabled`): they leave only by redemption, so shares never move to an unverified address.
+    - **Redeeming.** `redeem(units, requestId)` is holder-only (`msg.sender`), prevents replay per `(holder, requestId)`, burns the shares, and emits `Redeemed(requestId, holder, units, sharePriceCents)`.
+    - **Privacy:** no CPF, name or hash goes on-chain; only amounts, contract events and smart account addresses appear on Base Sepolia.
+  - **Planned contract extensions (tracked in issues #17–#20, outside the deployed contract):** `BRLT` on-chain atomic settlement with reserve invariant tests (#18), admin-published dynamic share price (#17), daily movement limit (#19), and ZeroDev guardian access recovery (#20). Until deployed on a new contract, holder eligibility and payout release are enforced deterministically off-chain by the verifier workflow below, and declared in `README.md` under limitations.
 - **The issuer** is a server-held Kernel account with sponsored gas, and the only account that can subscribe.
-- **Simulated Pix** is served by the same Worker and reached through a service binding to itself, so the webhook is a real HTTP request:
-  - a charge;
-  - a simulated bank that signs its webhook with HMAC and sends the payer's fictional CPF;
-  - the payment recorded once, keyed by its end-to-end ID.
-- **The subscription** runs as a Cloudflare Workflow, retried until it lands. A transaction that reverts as "already minted" counts as done.
-- **The verifier** pays out by Pix from the simulated custody account only after it deterministically validates the `Redeemed` event:
-  - it comes from our contract;
-  - the right holder signed it;
-  - the holder was eligible;
-  - the price matches the contract's price at the event's block.
+- **Simulated Pix** is served by the same Worker with HMAC-SHA256 webhook verification:
+  - a charge keyed by order ID;
+  - a simulated bank that signs its webhook with HMAC and binds the payer account;
+  - atomic idempotent recording (`WHERE pix_paid_at IS NULL`).
+- **The subscription** runs as a Cloudflare Workflow (`SubscribeOrder`), retried until it lands with 2-block confirmation and event verification. A repeated payment recovers from `subscriptionBlocks(paymentId)` without double-minting.
+- **The verifier** (`RedeemShares` Workflow) pays out by simulated Pix from the simulated custody account only after it deterministically validates the `Redeemed` event with 2-block confirmation:
+  - it comes from our contract and matches `requestId`, `holder` and `units`;
+  - the holder has an eligible confirmed Pix subscription recorded before the redemption block;
+  - the price matches the contract's `sharePriceCents()` at the event's block and the exact cent total.
 
-  It works through events in a fixed order and pays once per event, writing an audit row.
+  It pays once per redemption (`custody_payouts` primary key) and writes an audit trail (`redemption_audit_logs`). Note that in the deployed contract, `redeem()` burns shares before the off-chain verifier checks eligibility; if verification fails, the custody payout is blocked and audited.
 
-- **The demo stays up until results.** A daily Cron Trigger runs one real subscription end to end, which exercises sponsorship, the RPC and the issuer, and logs any failure. Sponsorship credits are checked against the expected judging traffic.
+- **The demo stays up until results.** A daily Cron Trigger (`0 9 * * *` UTC) runs a real R$ 0,01 health-check subscription end to end, exercising D1, HMAC webhook, Pimlico sponsorship, Base Sepolia RPC and the issuer, logging any failure to Workers Observability.
 
 ## Robust means
 

@@ -21,13 +21,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootError({ error }: ErrorComponentProps) {
   const router = useRouter();
+  console.error(error);
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-5 sm:py-12">
       <Card>
         <CardContent className="flex flex-col gap-4">
-          <FieldError>
-            Algo deu errado: {error instanceof Error ? error.message : String(error)}
-          </FieldError>
+          <FieldError>Algo deu errado. Tente novamente.</FieldError>
           <Button size="lg" onClick={() => void router.invalidate()}>
             Tentar novamente
           </Button>

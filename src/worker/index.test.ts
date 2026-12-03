@@ -17,7 +17,7 @@ import {
   toHex,
 } from "viem";
 import { z } from "zod";
-import app from "./index";
+import worker, { app } from "./index";
 import { simulatePix } from "./pix";
 import { createDb } from "./db";
 import { custodyPayouts, orders, redemptions } from "./db/schema";
@@ -565,5 +565,67 @@ describe("failures", () => {
 
   it("fails any outbound call that no test mocked", async () => {
     await expect(fetch("https://example.com/")).rejects.toThrow();
+  });
+
+  it("skips the daily health check cleanly when the issuer is not configured", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const ctx = createExecutionContext();
+    try {
+      await worker.scheduled(
+        { cron: "0 9 * * *", scheduledTime: Date.now(), noRetry() {} },
+        { ...env, FUND_SHARE_ADDRESS: "" },
+        ctx,
+      );
+      await waitOnExecutionContext(ctx);
+      expect(warn).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("creates and confirms a R$ 0,01 health check order on the daily cron", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const enqueue = vi.fn(async () => ({ created: [], errors: [] }));
+    function createBatch(options: WorkflowBatchCreateOptions): Promise<WorkflowBatchCreateResult>;
+    function createBatch(options: WorkflowInstanceCreateOptions[]): Promise<WorkflowInstance[]>;
+    async function createBatch(
+      options: unknown,
+    ): Promise<WorkflowBatchCreateResult | WorkflowInstance[]> {
+      expect(
+        z.object({ instances: z.array(z.object({ id: z.uuid() })) }).parse(options),
+      ).toBeDefined();
+      return enqueue();
+    }
+    const ctx = createExecutionContext();
+    try {
+      await worker.scheduled(
+        { cron: "0 9 * * *", scheduledTime: Date.now(), noRetry() {} },
+        {
+          ...env,
+          FUND_SHARE_ADDRESS: "0x2222222222222222222222222222222222222222",
+          ISSUER_PRIVATE_KEY: `0x${"11".repeat(32)}`,
+          PIMLICO_API_KEY: "test-key",
+          SUBSCRIPTIONS: {
+            createBatch,
+            create: env.SUBSCRIPTIONS.create.bind(env.SUBSCRIPTIONS),
+            get: env.SUBSCRIPTIONS.get.bind(env.SUBSCRIPTIONS),
+            deleteBatch: env.SUBSCRIPTIONS.deleteBatch.bind(env.SUBSCRIPTIONS),
+          },
+        },
+        ctx,
+      );
+      await waitOnExecutionContext(ctx);
+      expect(enqueue).toHaveBeenCalledOnce();
+      const row = await createDb(env.DB)
+        .select()
+        .from(orders)
+        .where(eq(orders.userId, "health-check-demo"))
+        .get();
+      expect(row?.amountCents).toBe(1);
+      expect(row?.pixPaidAt).not.toBeNull();
+      expect(log).toHaveBeenCalledOnce();
+    } finally {
+      log.mockRestore();
+    }
   });
 });

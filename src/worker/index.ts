@@ -7,7 +7,7 @@ import { z } from "zod";
 import { maxInvestmentCents } from "../shared/fund";
 import { createAuth, type SessionUser } from "./auth";
 import { createDb } from "./db";
-import { orders } from "./db/schema";
+import { orders, user } from "./db/schema";
 import { evaluatorRoutes } from "./evaluator-routes";
 import { pix, simulatePix } from "./pix";
 import { redemptionRoutes } from "./redemption-routes";
@@ -131,5 +131,48 @@ app.onError((err, c) => {
   return c.json({ error: "Erro inesperado. Tente novamente." }, 500);
 });
 
+const healthCheckUserId = "health-check-demo";
+
+async function runDailyHealthCheck(
+  _controller: ScheduledController,
+  env: Env,
+  _ctx: ExecutionContext,
+) {
+  if (!issuerConfigured(env)) {
+    console.warn("Daily health check skipped: issuer is not configured.");
+    return;
+  }
+  const db = createDb(env.DB);
+  const now = new Date();
+  await db
+    .insert(user)
+    .values({
+      id: healthCheckUserId,
+      name: "Monitoramento diário (fictício)",
+      email: "health-check@ficticio.local",
+      isAnonymous: true,
+    })
+    .onConflictDoNothing();
+  const [order] = await db
+    .insert(orders)
+    .values({ userId: healthCheckUserId, amountCents: 1, signedInAt: now })
+    .returning({ id: orders.id });
+  if (!order) throw new Error("Health check could not create order");
+  const confirmed = await simulatePix(env, {
+    chargeId: order.id,
+    amountCents: 1,
+    payerAccount: healthCheckUserId,
+  });
+  if (!confirmed) throw new Error(`Health check Pix confirmation failed for ${order.id}`);
+  console.log("Daily health check queued subscription", {
+    orderId: order.id,
+    pixPaidAt: confirmed.pixPaidAt,
+  });
+}
+
 export type AppType = typeof app;
-export default app;
+export { app };
+export default {
+  fetch: app.fetch,
+  scheduled: runDailyHealthCheck,
+} satisfies ExportedHandler<Env>;

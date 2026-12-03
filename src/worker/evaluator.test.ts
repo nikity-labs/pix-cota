@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import app from "./index";
+import { app } from "./index";
 import { createDb } from "./db";
 import { orders } from "./db/schema";
 import { eq } from "drizzle-orm";
