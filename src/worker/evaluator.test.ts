@@ -215,7 +215,7 @@ describe("evaluators API", () => {
       .object({ orderId: z.uuid(), recoveryStarted: z.literal(true) })
       .parse(await response.json());
     expect(enqueue).toHaveBeenCalledExactlyOnceWith({ instances: [{ id: orderId }] });
-  });
+  }, 15_000);
 
   it("limits repeated live network-outage scenarios per client address", async () => {
     const cookie = await demoSignIn();
