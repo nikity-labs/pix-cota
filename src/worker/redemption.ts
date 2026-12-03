@@ -7,7 +7,6 @@ import { redemptionAbi, redemptionId, redemptionOperationHash } from "../shared/
 import {
   eligiblePixSubscriptionOrderIds,
   hasRejectedRedemptionAudit,
-  recordRejectedRedemption,
   recordVerificationRejection,
   recordVerifiedRedemption,
   releaseCustodyPayout,
@@ -202,9 +201,10 @@ export class RedeemShares extends WorkflowEntrypoint<Env, RedemptionJob> {
       if (verified === rejected) return rejected;
       if (!verified) {
         await step.do("Audit rejected custody payout", retries, async () => {
-          await recordRejectedRedemption(
+          await recordVerificationRejection(
             this.env,
             id,
+            "reverted",
             "Operação revertida na Base Sepolia antes da emissão do evento Redeemed.",
           );
         });

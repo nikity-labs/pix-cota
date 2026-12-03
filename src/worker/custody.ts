@@ -81,29 +81,6 @@ export async function recordVerificationRejection(
   ]);
 }
 
-export async function recordRejectedRedemption(env: Env, redemptionId: string, detail: string) {
-  const db = createDb(env.DB);
-  await db.batch([
-    db
-      .update(redemptions)
-      .set({ failed: true })
-      .where(and(eq(redemptions.id, redemptionId), isNull(redemptions.paidAt))),
-    db
-      .insert(redemptionAuditLogs)
-      .values({
-        id: `rejected:${redemptionId}:reverted`,
-        redemptionId,
-        step: "verification_rejected",
-        status: "rejected",
-        detail,
-        txHash: null,
-        eventBlock: null,
-        createdAt: new Date(),
-      })
-      .onConflictDoNothing(),
-  ]);
-}
-
 export async function recordVerifiedRedemption(
   env: Env,
   order: Redemption,
