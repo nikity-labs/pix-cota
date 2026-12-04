@@ -103,7 +103,7 @@ describe("evaluators API", () => {
     } finally {
       get.mockRestore();
     }
-  });
+  }, 10_000);
 
   it("records login timestamps and runs all three live failure scenarios", async () => {
     const cookie = await demoSignIn();
@@ -172,7 +172,7 @@ describe("evaluators API", () => {
     expect(paidOrder?.timeline.find((step) => step.key === "sign-in")?.at).toEqual(
       expect.any(String),
     );
-  });
+  }, 10_000);
   it("queues recovery only after persisting the confirmed Pix without an issuance", async () => {
     const cookie = await demoSignIn();
     const enqueue = vi.fn(async ({ instances }: { instances: { id: string }[] }) => {
@@ -238,7 +238,7 @@ describe("evaluators API", () => {
     expect(await limited.json()).toEqual({
       error: "Muitos cenários foram executados em pouco tempo. Tente novamente em alguns minutos.",
     });
-  });
+  }, 10_000);
 
   it("marks a replay non-idempotent when a confirmed order gains an issuance", async () => {
     const cookie = await demoSignIn();

@@ -3,7 +3,7 @@ import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import type { Address } from "viem";
 import type { RpcUserOperation } from "viem/account-abstraction";
 import { sharePriceCents } from "../../shared/fund";
-import { user } from "./auth-schema";
+import { passkey, user } from "./auth-schema";
 
 export * from "./auth-schema";
 
@@ -99,6 +99,31 @@ export const evaluatorRateLimits = sqliteTable("evaluator_rate_limits", {
   requestCount: integer("request_count").notNull(),
 });
 
+// Self-contained post-quantum evidence. The public key is stored with each proof so key rotation
+// does not invalidate historical receipts. The signing seed is kept separately, encrypted at rest.
+export const pqcSeals = sqliteTable(
+  "pqc_seals",
+  {
+    resourceId: text("resource_id").primaryKey(),
+    kind: text("kind").notNull(),
+    algorithm: text("algorithm").notNull(),
+    payload: text("payload").notNull(),
+    publicKey: text("public_key").notNull(),
+    publicKeyFingerprint: text("public_key_fingerprint").notNull(),
+    signature: text("signature").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("pqc_seals_kind_idx").on(table.kind)],
+);
+
+export const pqcSigners = sqliteTable("pqc_signers", {
+  id: text("id").primaryKey(),
+  encryptedSeed: text("encrypted_seed").notNull(),
+  publicKey: text("public_key").notNull(),
+  publicKeyFingerprint: text("public_key_fingerprint").notNull().unique(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 // One Kernel smart account per user, created on first use. A demo account's wallet is owned by
 // `demoKey`, its own server-held key encrypted with WALLET_KEY_SECRET; a passkey account's by its
 // passkey (`demoKey` null). The address is stored so it's derived (an RPC call) only once.
@@ -108,4 +133,5 @@ export const wallets = sqliteTable("wallets", {
     .references(() => user.id, { onDelete: "cascade" }),
   address: text("address").$type<Address>().notNull(),
   demoKey: text("demo_key"),
+  passkeyId: text("passkey_id").references(() => passkey.id, { onDelete: "restrict" }),
 });

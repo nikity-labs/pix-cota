@@ -33,11 +33,12 @@ So the investor never sees a seed phrase, gas, the word blockchain, a wallet add
 
 Once the purchase journey is ready, time it from the start of sign-in until the receipt appears after confirmation on Base Sepolia. Show the measured journey in the pitch video and label the main steps _automático_ or _sua decisão_.
 
-## What a judge can check without trusting us
+## What a judge can inspect
 
 Each order and redemption has a "Para avaliadores" panel. It shows:
 
 - the webhook log and the verifier's audit trail;
+- the server-side ML-DSA-65 signature result and public-key fingerprint for completed receipts and redemption audits; the public receipt also checks its signed fields locally, and marks the signer as trusted only when its fingerprint is pinned in the app;
 - every transaction, the contracts and the wallet address, with explorer links;
 - three buttons that trigger the named failure cases live, each with its Portuguese outcome:
   - **"Reenviar webhook"** resends the payment confirmation: it is ignored and nothing is minted twice;
@@ -63,6 +64,7 @@ Each order and redemption has a "Para avaliadores" panel. It shows:
   - a simulated bank that signs its webhook with HMAC and binds the payer account;
   - atomic idempotent recording (`WHERE pix_paid_at IS NULL`).
 - **The subscription** runs as a Cloudflare Workflow (`SubscribeOrder`), retried until it lands with 2-block confirmation and event verification. A repeated payment recovers from `subscriptionBlocks(paymentId)` without double-minting.
+- **Post-quantum evidence is hybrid, not a fictional PQC passkey.** WebAuthn P-256 and the `luizfneves.com` rpID remain unchanged for real Safari/iPhone compatibility. After the on-chain checks and, for redemptions, the custody payout succeed, the Worker seals the canonical receipt or audit with ML-DSA-65 (FIPS 204). Each proof carries its public key so its mathematical signature remains verifiable after signer rotation. Authenticating the issuer also requires pinning the fingerprint in the app and retaining previous fingerprints; without a match, the receipt reports a valid signature with an unauthenticated origin.
 - **The verifier** (`RedeemShares` Workflow) pays out by simulated Pix from the simulated custody account only after it deterministically validates the `Redeemed` event with 2-block confirmation:
   - it comes from our contract and matches `requestId`, `holder` and `units`;
   - the holder has an eligible confirmed Pix subscription recorded before the redemption block;
@@ -82,6 +84,7 @@ Each order and redemption has a "Para avaliadores" panel. It shows:
   - a price that doesn't match the event's block;
   - a redemption over the daily limit;
   - a guardian recovery.
+  - a valid ML-DSA-65 proof, payload/signature tampering, bad key material and signer rotation.
 - **Contract tests check concurrency and the reserve invariant** under random sequences of subscriptions, redemptions and price changes.
 - **A browser test runs the whole journey** on the production build.
 - **Every failure has a clear Portuguese state**, such as "sem conexão, tentando de novo".

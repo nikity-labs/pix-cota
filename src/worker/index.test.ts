@@ -17,10 +17,11 @@ import {
   toHex,
 } from "viem";
 import { z } from "zod";
+import { verifyPqcProof, type PqcProof } from "../shared/pqc";
 import worker, { app } from "./index";
 import { simulatePix } from "./pix";
 import { createDb } from "./db";
-import { custodyPayouts, orders, redemptions } from "./db/schema";
+import { custodyPayouts, orders, pqcSeals, redemptions } from "./db/schema";
 import { redemptionAbi, redemptionId } from "../shared/redemption";
 import { eq } from "drizzle-orm";
 import { network } from "./test/setup";
@@ -272,15 +273,79 @@ it("reconciles an issued Pix from its original transaction after an RPC failure"
     expect(await list.json()).toMatchObject([{ id, shareHolder: walletAddress, shareTxHash: tx }]);
     const receipt = await call(receiptPath);
     expect(receipt.status).toBe(200);
-    expect(await receipt.json()).toEqual({
+    const receiptBody = await receipt.json<{
+      amountCents: number;
+      sharePriceCents: number;
+      shareTxHash: string;
+      pqcProof: PqcProof;
+    }>();
+    expect(receiptBody).toMatchObject({
       amountCents: 2_500,
       sharePriceCents: 10_000,
       shareTxHash: tx,
     });
+    expect(await verifyPqcProof(receiptBody.pqcProof)).toBe(true);
   } finally {
     await instance.dispose();
   }
 }, 30_000);
+
+it("lazily seals historical receipts and keeps the receipt available if its optional seal is invalid", async () => {
+  const { userId } = await demoSignIn();
+  const db = createDb(env.DB);
+  const contract = "0x2222222222222222222222222222222222222222";
+  const issuedAt = new Date();
+  const [legacyOrder] = await db
+    .insert(orders)
+    .values({
+      userId,
+      amountCents: 2_500,
+      pixPaidAt: new Date(issuedAt.getTime() - 1_000),
+      shareTxHash: `0x${"aa".repeat(32)}`,
+      shareContract: contract,
+      shareHolder: walletAddress,
+      issuedAt,
+    })
+    .returning();
+  if (!legacyOrder) throw new Error("The historical receipt fixture was not created");
+  const legacyReceipt = await call(`/api/receipts/${legacyOrder.id}`);
+  expect(legacyReceipt.status).toBe(200);
+  const legacyBody = await legacyReceipt.json<{ pqcProof: PqcProof | null }>();
+  if (!legacyBody.pqcProof) throw new Error("The historical receipt was not sealed on read");
+  expect(await verifyPqcProof(legacyBody.pqcProof)).toBe(true);
+
+  const [receiptWithoutUsableSeal] = await db
+    .insert(orders)
+    .values({
+      userId,
+      amountCents: 2_500,
+      pixPaidAt: new Date(issuedAt.getTime() - 1_000),
+      shareTxHash: `0x${"bb".repeat(32)}`,
+      shareContract: contract,
+      shareHolder: walletAddress,
+      issuedAt,
+    })
+    .returning();
+  if (!receiptWithoutUsableSeal)
+    throw new Error("The invalid-seal receipt fixture was not created");
+  await db.insert(pqcSeals).values({
+    resourceId: `subscription:${receiptWithoutUsableSeal.id}`,
+    kind: "subscription",
+    algorithm: "ML-DSA-65",
+    payload: "{}",
+    publicKey: "A",
+    publicKeyFingerprint: "0".repeat(64),
+    signature: "A",
+    createdAt: new Date(),
+  });
+  const availableReceipt = await call(`/api/receipts/${receiptWithoutUsableSeal.id}`);
+  expect(availableReceipt.status).toBe(200);
+  expect(await availableReceipt.json()).toMatchObject({
+    amountCents: 2_500,
+    shareTxHash: `0x${"bb".repeat(32)}`,
+    pqcProof: null,
+  });
+});
 
 it("pays only a matching redemption once and rejects a reverted operation", async () => {
   const { cookie, userId } = await demoSignIn();

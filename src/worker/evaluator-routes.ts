@@ -9,6 +9,7 @@ import { redemptionCustodyDetails } from "./custody";
 import { createDb } from "./db";
 import { orders, redemptions, wallets } from "./db/schema";
 import { simulatePix } from "./pix";
+import { pqcProofSummaries, redemptionPqcEvidence, subscriptionPqcEvidence } from "./pqc";
 import { issuerConfigured, startSubscription } from "./subscription";
 
 type AppEnv = { Bindings: Env; Variables: { user: SessionUser; signedInAt: Date } };
@@ -183,6 +184,30 @@ export function evaluatorRoutes(requireUser: MiddlewareHandler<AppEnv>) {
         ),
         redemptionCustodyDetails(c.env, userId),
       ]);
+      const proofRequests = [
+        ...userOrders.map((order) => ({
+          kind: "subscription" as const,
+          resourceId: order.id,
+          evidence: subscriptionPqcEvidence(order),
+        })),
+        ...userRedemptions.map((redemption) => {
+          const payout = custodyDetails.payouts.get(redemption.id);
+          return {
+            kind: "redemption" as const,
+            resourceId: redemption.id,
+            evidence: payout ? redemptionPqcEvidence(redemption, payout) : null,
+          };
+        }),
+      ];
+      let proofSummaries: Awaited<ReturnType<typeof pqcProofSummaries>> = [];
+      try {
+        proofSummaries = await pqcProofSummaries(c.env, proofRequests);
+      } catch (error) {
+        console.error("Could not read optional post-quantum proof summaries", error);
+        proofSummaries = proofRequests.map(() => null);
+      }
+      const orderPqc = proofSummaries.slice(0, userOrders.length);
+      const redemptionPqc = proofSummaries.slice(userOrders.length);
       const contractAddress =
         c.env.FUND_SHARE_ADDRESS && isAddress(c.env.FUND_SHARE_ADDRESS)
           ? getAddress(c.env.FUND_SHARE_ADDRESS)
@@ -217,8 +242,9 @@ export function evaluatorRoutes(requireUser: MiddlewareHandler<AppEnv>) {
             totalDurationMs: elapsedMs(order.signedInAt, order.issuedAt),
             issuanceDurationMs: elapsedMs(order.pixPaidAt, order.issuedAt),
             timeline: orderTimeline(order),
+            pqc: orderPqc[index],
           })),
-          redemptions: userRedemptions.map((item) => {
+          redemptions: userRedemptions.map((item, index) => {
             const payout = custodyDetails.payouts.get(item.id);
             const auditTrail = (custodyDetails.logs.get(item.id) ?? []).map((entry) => ({
               id: entry.id,
@@ -268,6 +294,7 @@ export function evaluatorRoutes(requireUser: MiddlewareHandler<AppEnv>) {
                   elapsedSinceStartMs: elapsedMs(item.createdAt, item.paidAt),
                 },
               ],
+              pqc: redemptionPqc[index],
             };
           }),
         },

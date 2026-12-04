@@ -1,6 +1,6 @@
 import { signerToEcdsaValidator } from "@zerodev/ecdsa-validator";
 import { createKernelAccountClient } from "@zerodev/sdk";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, notExists, sql } from "drizzle-orm";
 import { Base64, Bytes } from "ox";
 import { createPimlicoClient } from "permissionless/clients/pimlico";
 import { erc20Abi, getAddress, http, isAddress, type Address, type Hex } from "viem";
@@ -14,7 +14,7 @@ import {
   publicClient,
 } from "../shared/kernel";
 import { createDb } from "./db";
-import { orders, passkey, wallets } from "./db/schema";
+import { orders, passkey, user, wallets } from "./db/schema";
 
 export type Wallet = { address: Address; owner: "demo" | "passkey" };
 
@@ -52,15 +52,11 @@ export async function redemptionAccount(env: Env, userId: string) {
     );
     return { account: await signingAccount(Bytes.toHex(new Uint8Array(raw))), credential: null };
   }
-  const credential = await createDb(env.DB)
-    .select({ credentialID: passkey.credentialID, publicKey: passkey.publicKey })
-    .from(passkey)
-    .where(eq(passkey.userId, userId))
-    .get();
+  const credential = await bindWalletPasskey(env, row);
   if (!credential) throw new Error("Passkey not found");
   return {
     account: await kernelAccount(await passkeyValidator(credential), row.address),
-    credential,
+    credential: { credentialID: credential.credentialID, publicKey: credential.publicKey },
   };
 }
 
@@ -76,16 +72,86 @@ export async function signingAccount(privateKey: Hex) {
 const find = (env: Env, userId: string) =>
   createDb(env.DB).select().from(wallets).where(eq(wallets.userId, userId)).get();
 
+const passkeyFields = {
+  id: passkey.id,
+  credentialID: passkey.credentialID,
+  publicKey: passkey.publicKey,
+};
+
+async function bindWalletPasskey(env: Env, wallet: typeof wallets.$inferSelect) {
+  const db = createDb(env.DB);
+  const boundPasskey = () =>
+    db
+      .select(passkeyFields)
+      .from(wallets)
+      .innerJoin(
+        passkey,
+        and(eq(passkey.id, wallets.passkeyId), eq(passkey.userId, wallets.userId)),
+      )
+      .where(eq(wallets.userId, wallet.userId))
+      .get();
+  if (wallet.passkeyId) return boundPasskey();
+
+  // Older wallets stored only the address. Match it to the original credential before allowing
+  // extra login credentials on the account. Always use the stored ID after this first binding.
+  const credentials = await db
+    .select(passkeyFields)
+    .from(passkey)
+    .where(eq(passkey.userId, wallet.userId));
+  const matches = await Promise.allSettled(
+    credentials.map(async (credential) => {
+      const { address } = await kernelAccount(await passkeyValidator(credential));
+      return { address, id: credential.id };
+    }),
+  );
+  const match = matches.find(
+    (result) =>
+      result.status === "fulfilled" &&
+      result.value.address.toLowerCase() === wallet.address.toLowerCase(),
+  );
+  if (match?.status !== "fulfilled") return undefined;
+  await db
+    .update(wallets)
+    .set({ passkeyId: match.value.id })
+    .where(and(eq(wallets.userId, wallet.userId), isNull(wallets.passkeyId)))
+    .run();
+  return boundPasskey();
+}
+
+export async function pinWalletPasskey(env: Env, userId: string) {
+  const wallet = await find(env, userId);
+  if (!wallet || wallet.demoKey !== null) return undefined;
+  return bindWalletPasskey(env, wallet);
+}
+
 // A passkey account's wallet is owned by its passkey; every other (demo) account gets its own key.
 async function newWallet(env: Env, userId: string) {
   const db = createDb(env.DB);
-  const key = await db.select().from(passkey).where(eq(passkey.userId, userId)).get();
-  if (key)
-    return { address: (await kernelAccount(await passkeyValidator(key))).address, demoKey: null };
+  const keys = await db
+    .select(passkeyFields)
+    .from(passkey)
+    .where(eq(passkey.userId, userId))
+    .orderBy(passkey.createdAt, passkey.id);
+  const candidates = await Promise.allSettled(
+    keys.map(async (key) => ({
+      address: (await kernelAccount(await passkeyValidator(key))).address,
+      demoKey: null,
+      passkeyId: key.id,
+    })),
+  );
+  const firstWalletKey = candidates.find((result) => result.status === "fulfilled");
+  if (firstWalletKey?.status === "fulfilled") return firstWalletKey.value;
+  const sessionUser = await db
+    .select({ isAnonymous: user.isAnonymous })
+    .from(user)
+    .where(eq(user.id, userId))
+    .get();
+  if (!sessionUser?.isAnonymous) throw new Error("Passkey not found");
   const demoKey = generatePrivateKey();
   return {
     address: (await signingAccount(demoKey)).address,
     demoKey: await encryptKey(env, userId, demoKey),
+    passkeyId: null,
   };
 }
 
@@ -93,10 +159,33 @@ async function newWallet(env: Env, userId: string) {
 export async function getWallet(env: Env, userId: string): Promise<Wallet> {
   let row = await find(env, userId);
   if (!row) {
-    await createDb(env.DB)
-      .insert(wallets)
-      .values({ userId, ...(await newWallet(env, userId)) })
-      .onConflictDoNothing();
+    const db = createDb(env.DB);
+    const candidate = await newWallet(env, userId);
+    const insert = db.insert(wallets);
+    // A passkey enrollment can promote this user while the demo address is being derived.
+    const available =
+      candidate.demoKey === null
+        ? insert.values({ userId, ...candidate })
+        : insert.select(
+            db
+              .select({
+                userId: user.id,
+                address: sql<Address>`${candidate.address}`.as("address"),
+                demoKey: sql<string>`${candidate.demoKey}`.as("demo_key"),
+                passkeyId: sql<null>`null`.as("passkey_id"),
+              })
+              .from(user)
+              .where(
+                and(
+                  eq(user.id, userId),
+                  eq(user.isAnonymous, true),
+                  notExists(
+                    db.select({ id: passkey.id }).from(passkey).where(eq(passkey.userId, userId)),
+                  ),
+                ),
+              ),
+          );
+    await available.onConflictDoNothing();
     row = await find(env, userId);
     if (!row) throw new Error(`wallet for ${userId} not stored`);
   }

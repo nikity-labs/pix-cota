@@ -13,11 +13,13 @@ import {
   type VerifiedRedemption,
 } from "./custody";
 import { createDb } from "./db";
-import { redemptions } from "./db/schema";
+import { custodyPayouts, redemptions } from "./db/schema";
+import { sealRedemptionEvidence } from "./pqc";
 
 type Redemption = typeof redemptions.$inferSelect;
 type RedemptionJob = { id: string };
 const retries = { retries: { limit: 12, delay: "5 seconds", backoff: "linear" } } as const;
+const sealRetries = { retries: { limit: 1, delay: "1 second", backoff: "constant" } } as const;
 const rejected = "rejected" as const;
 const subscriptionAbi = parseAbi([
   "function subscriptionBlocks(bytes32 paymentId) view returns (uint256)",
@@ -216,6 +218,18 @@ export class RedeemShares extends WorkflowEntrypoint<Env, RedemptionJob> {
       await step.do("Release simulated custody payout", retries, async () => {
         await releaseCustodyPayout(this.env, order, verified);
       });
+      try {
+        await step.do("Seal verified redemption with ML-DSA-65", sealRetries, async () => {
+          const [redemption, payout] = await Promise.all([
+            db.select().from(redemptions).where(eq(redemptions.id, id)).get(),
+            db.select().from(custodyPayouts).where(eq(custodyPayouts.redemptionId, id)).get(),
+          ]);
+          if (!redemption || !payout) throw new Error("Verified redemption evidence was not found");
+          await sealRedemptionEvidence(this.env, redemption, payout);
+        });
+      } catch (error) {
+        console.error("The optional post-quantum redemption seal was unavailable", error);
+      }
     } catch (error) {
       await db
         .update(redemptions)

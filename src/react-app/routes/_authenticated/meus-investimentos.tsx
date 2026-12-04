@@ -12,6 +12,7 @@ import { redemptionOfferQuery, redemptionsQuery, redemptionStatus } from "@/lib/
 import { authClient } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { sharePriceCents, unitsPerShare } from "../../../shared/fund";
+import { loginPasskeyContext } from "../../../shared/passkey";
 
 const date = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 const historyLink = cn(buttonVariants({ variant: "link", size: "lg" }), "px-0");
@@ -81,6 +82,12 @@ function Investments() {
   const canRedeem = hasShares && offer.isSuccess && (offer.data?.units ?? 0) > 0;
   const positionValue = shares === undefined ? undefined : (shares * sharePriceCents) / 100;
   const name = user.isAnonymous ? "Cliente de demonstração" : user.name?.trim();
+  const addLogin = useMutation({
+    mutationFn: async () => {
+      const { error } = await authClient.passkey.addPasskey({ context: loginPasskeyContext });
+      if (error) throw new Error("Falha ao cadastrar outro acesso.");
+    },
+  });
   const signOut = useMutation({
     mutationFn: async () => {
       const { error } = await authClient.signOut();
@@ -206,6 +213,22 @@ function Investments() {
           </Card>
         )}
       </section>
+      {!user.isAnonymous && (
+        <details className="text-sm">
+          <summary className="cursor-pointer font-semibold">Outra forma de entrar</summary>
+          <p className="my-3 text-muted-foreground">
+            Você pode cadastrar outro acesso para entrar na conta. Para resgatar, continue usando o
+            acesso original.
+          </p>
+          <Button variant="outline" disabled={addLogin.isPending} onClick={() => addLogin.mutate()}>
+            {addLogin.isPending && <Spinner />} Cadastrar outro acesso
+          </Button>
+          {addLogin.isSuccess && <p role="status">Acesso cadastrado.</p>}
+          {addLogin.isError && (
+            <FieldError>Não foi possível cadastrar. Tente novamente.</FieldError>
+          )}
+        </details>
+      )}
     </div>
   );
 }

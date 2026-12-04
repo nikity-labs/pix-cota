@@ -71,6 +71,20 @@
       "when": 1796176186238,
       "tag": "0009_nebulous_peter_parker",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796399249711,
+      "tag": "0010_workable_vulcan",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796403858568,
+      "tag": "0011_jittery_purple_man",
+      "breakpoints": true
     }
   ]
 }

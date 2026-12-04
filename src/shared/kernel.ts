@@ -6,11 +6,11 @@ import { PasskeyValidatorContractVersion, toPasskeyValidator } from "@zerodev/pa
 import { createKernelAccount } from "@zerodev/sdk";
 import type { KernelValidator } from "@zerodev/sdk/types";
 import type { WebAuthnSignMessageCallback } from "@zerodev/webauthn-key";
-import { Base64, CoseKey } from "ox";
+import { Base64 } from "ox";
 import { createPublicClient, http, keccak256, type Address } from "viem";
 import { entryPoint07Address } from "viem/account-abstraction";
 import { baseSepolia } from "viem/chains";
-import { rpId } from "./passkey";
+import { decodeWalletPasskey, rpId } from "./passkey";
 
 export const chain = baseSepolia;
 export const entryPoint = { address: entryPoint07Address, version: "0.7" } as const;
@@ -22,11 +22,11 @@ export type StoredPasskey = { credentialID: string; publicKey: string };
 
 // Same passkey, same address as permissionless's toKernelSmartAccount computed (checked on Base
 // Sepolia), so spike-2 wallets keep theirs.
-export function passkeyValidator(
+export async function passkeyValidator(
   { credentialID, publicKey }: StoredPasskey,
   signMessageCallback?: WebAuthnSignMessageCallback,
 ) {
-  const key = CoseKey.toPublicKey(Base64.toHex(publicKey));
+  const key = await decodeWalletPasskey(Base64.toBytes(publicKey));
   return toPasskeyValidator(publicClient, {
     webAuthnKey: {
       pubX: key.x,

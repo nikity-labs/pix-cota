@@ -10,6 +10,7 @@ import { createDb } from "./db";
 import { orders, user } from "./db/schema";
 import { evaluatorRoutes } from "./evaluator-routes";
 import { pix, simulatePix } from "./pix";
+import { sealSubscriptionEvidence } from "./pqc";
 import { redemptionRoutes } from "./redemption-routes";
 import { issuerConfigured, startSubscription } from "./subscription";
 export { SubscribeOrder } from "./subscription";
@@ -101,23 +102,25 @@ const app = new Hono<AppEnv>()
     const id = z.uuid().safeParse(c.req.param("id"));
     if (!id.success) return c.json({ error: "Comprovante não encontrado." }, 404);
     const order = await createDb(c.env.DB)
-      .select({
-        amountCents: orders.amountCents,
-        sharePriceCents: orders.sharePriceCents,
-        shareTxHash: orders.shareTxHash,
-        pixPaidAt: orders.pixPaidAt,
-      })
+      .select()
       .from(orders)
       .where(and(eq(orders.id, id.data), isNotNull(orders.shareTxHash)))
       .get();
     if (!order?.shareTxHash || !order.pixPaidAt)
       return c.json({ error: "Comprovante não encontrado." }, 404);
     c.header("X-Robots-Tag", "noindex");
+    let pqcProof = null;
+    try {
+      pqcProof = await sealSubscriptionEvidence(c.env, order);
+    } catch (error) {
+      console.error("Could not create or read the post-quantum receipt proof", error);
+    }
     return c.json(
       {
         amountCents: order.amountCents,
         sharePriceCents: order.sharePriceCents,
         shareTxHash: order.shareTxHash,
+        pqcProof,
       },
       200,
     );

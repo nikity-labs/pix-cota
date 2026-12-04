@@ -93,15 +93,23 @@ test("judge journey: demo login, fractional quote, Pix and persistent receipt", 
     .getWorker<{
       DB: {
         prepare(sql: string): {
-          bind(hash: string, time: number, order: string): { run(): Promise<unknown> };
+          bind(...values: Array<number | string>): { run(): Promise<unknown> };
         };
       };
     }>()
     .getEnv();
   // The Worker suite covers reconciliation with the chain. Exercise the receipt UI against D1.
   units = "2500";
-  await DB.prepare("UPDATE orders SET share_tx_hash = ?, issued_at = ? WHERE id = ?")
-    .bind(hash, Date.now(), orderId)
+  await DB.prepare(
+    "UPDATE orders SET share_tx_hash = ?, issued_at = ?, share_holder = ?, share_contract = ? WHERE id = ?",
+  )
+    .bind(
+      hash,
+      Date.now(),
+      "0x1111111111111111111111111111111111111111",
+      "0x2222222222222222222222222222222222222222",
+      orderId,
+    )
     .run();
   await expect(page.getByRole("status")).toHaveText("Aplicação concluída");
   await expect(page.getByRole("heading", { name: "Comprovante da aplicação" })).toBeVisible();
@@ -119,6 +127,9 @@ test("judge journey: demo login, fractional quote, Pix and persistent receipt", 
   );
   await verify.click();
   await expect(explorer).toHaveAttribute("href", `https://sepolia.basescan.org/tx/${hash}`);
+  await expect(page.getByTestId("receipt-pqc-status")).toHaveText(/origem não autenticada/i);
+  await page.getByText("Ver prova técnica", { exact: true }).click();
+  await expect(page.getByText(/Assinatura ML-DSA válida/)).toBeVisible();
   await page.goBack();
 
   await back.click();
@@ -144,8 +155,16 @@ test("judge journey: demo login, fractional quote, Pix and persistent receipt", 
   await expect(page.getByRole("status")).toHaveText("Pix confirmado");
   const secondHash = `0x${"cd".repeat(32)}`;
   units = "12500";
-  await DB.prepare("UPDATE orders SET share_tx_hash = ?, issued_at = ? WHERE id = ?")
-    .bind(secondHash, Date.now(), secondOrder)
+  await DB.prepare(
+    "UPDATE orders SET share_tx_hash = ?, issued_at = ?, share_holder = ?, share_contract = ? WHERE id = ?",
+  )
+    .bind(
+      secondHash,
+      Date.now(),
+      "0x1111111111111111111111111111111111111111",
+      "0x2222222222222222222222222222222222222222",
+      secondOrder,
+    )
     .run();
   await expect(page.getByRole("status")).toHaveText("Aplicação concluída");
   await back.click();
@@ -175,6 +194,13 @@ test("judge journey: demo login, fractional quote, Pix and persistent receipt", 
     "href",
     `https://sepolia.basescan.org/tx/${hash}`,
   );
+  // A valid signature from the same response must not authenticate a different displayed amount.
+  await page.route(`**/api/receipts/${orderId}`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), amountCents: 999 } });
+  });
+  await page.reload();
+  await expect(page.getByTestId("receipt-pqc-status")).toHaveText(/assinatura não confere/i);
   await page.getByRole("link", { name: "Voltar ao início" }).click();
   await expect(page).toHaveURL("/");
   units = "0";

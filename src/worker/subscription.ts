@@ -13,6 +13,7 @@ import type { Address, Hex } from "viem";
 import { unitsPerShare } from "../shared/fund";
 import { createDb } from "./db";
 import { orders } from "./db/schema";
+import { sealSubscriptionEvidence } from "./pqc";
 
 const abi = parseAbi([
   "function issuer() view returns (address)",
@@ -24,6 +25,7 @@ const abi = parseAbi([
 type Subscription = { orderId: string };
 const wallet = () => import("./wallet");
 const retries = { retries: { limit: 15, delay: "5 seconds", backoff: "linear" } } as const;
+const sealRetries = { retries: { limit: 1, delay: "1 second", backoff: "constant" } } as const;
 const confirmationPollMs = 1_000;
 const confirmationChecks = 4;
 
@@ -183,5 +185,18 @@ export class SubscribeOrder extends WorkflowEntrypoint<Env, Subscription> {
           and(eq(orders.id, orderId), isNotNull(orders.pixPaidAt), isNull(orders.shareTxHash)),
         );
     });
+    try {
+      await step.do("Seal verified receipt with ML-DSA-65", sealRetries, async () => {
+        const order = await createDb(this.env.DB)
+          .select()
+          .from(orders)
+          .where(eq(orders.id, orderId))
+          .get();
+        if (!order) throw new Error("Verified subscription receipt was not found");
+        await sealSubscriptionEvidence(this.env, order);
+      });
+    } catch (error) {
+      console.error("The optional post-quantum receipt seal was unavailable", error);
+    }
   }
 }

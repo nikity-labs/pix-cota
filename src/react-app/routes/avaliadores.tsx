@@ -212,6 +212,15 @@ function EvaluatorPanel({ userId }: { userId: string }) {
               <CardDescription>{fundName} · Base Sepolia</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3 text-sm sm:px-6">
+              <div className="rounded-lg border bg-muted/40 p-3">
+                <p className="font-medium">Camada híbrida pós-quântica</p>
+                <p className="mt-1 text-muted-foreground">
+                  A passkey continua WebAuthn P-256 para funcionar hoje no iPhone. Recibos e
+                  auditorias recebem uma assinatura ML-DSA-65 (FIPS 204). O painel separa assinatura
+                  válida de origem autenticada: a origem só é reconhecida quando o fingerprint da
+                  chave está fixado no código deste app.
+                </p>
+              </div>
               <div className="flex flex-col gap-1">
                 <p className="font-medium">Carteira inteligente do investidor</p>
                 {data.wallet ? (
@@ -397,6 +406,22 @@ function EvaluatorPanel({ userId }: { userId: string }) {
                         </Link>
                       )}
                     </div>
+                    {order.pqc && (
+                      <div className="border-t pt-2 text-xs text-muted-foreground">
+                        <p>
+                          <strong className="text-foreground">Selo pós-quântico:</strong>{" "}
+                          {order.pqc.verified && order.pqc.trusted
+                            ? "assinatura válida; chave reconhecida pelo código"
+                            : order.pqc.verified
+                              ? "assinatura válida; origem não autenticada pelo código"
+                              : "assinatura inválida"}{" "}
+                          · {order.pqc.algorithm}
+                        </p>
+                        <p className="mt-1 break-all">
+                          Impressão da chave pública: {order.pqc.publicKeyFingerprint}
+                        </p>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               ))
@@ -493,6 +518,24 @@ function EvaluatorPanel({ userId }: { userId: string }) {
                       >
                         Transação no BaseScan
                       </a>
+                    )}
+                    {item.pqc && (
+                      <div className="border-t pt-2 text-xs text-muted-foreground">
+                        <p>
+                          <strong className="text-foreground">
+                            Assinatura ML-DSA-65 da auditoria:
+                          </strong>{" "}
+                          {item.pqc.verified && item.pqc.trusted
+                            ? "assinatura válida; chave reconhecida pelo código"
+                            : item.pqc.verified
+                              ? "assinatura válida; origem não autenticada pelo código"
+                              : "assinatura inválida"}{" "}
+                          · {item.pqc.algorithm}
+                        </p>
+                        <p className="mt-1 break-all">
+                          Impressão da chave pública: {item.pqc.publicKeyFingerprint}
+                        </p>
+                      </div>
                     )}
                   </CardContent>
                 </Card>
