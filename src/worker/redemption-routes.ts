@@ -1,5 +1,5 @@
 import { sValidator } from "@hono/standard-validator";
-import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, sql, sum } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { encodeFunctionData, erc20Abi, getAddress, isAddress, type Hex } from "viem";
 import {
@@ -8,7 +8,12 @@ import {
   type RpcUserOperation,
 } from "viem/account-abstraction";
 import { z } from "zod";
-import { pixBankAccount, simulatedCustodyOrigin, unitsPerShare } from "../shared/fund";
+import {
+  dailyRedemptionLimitCents,
+  pixBankAccount,
+  simulatedCustodyOrigin,
+  unitsPerShare,
+} from "../shared/fund";
 import { redemptionAbi, redemptionId, redemptionOperationHash } from "../shared/redemption";
 import type { SessionUser } from "./auth";
 import { createDb } from "./db";
@@ -30,6 +35,38 @@ function preparedRedemption(id: string, operation: RpcUserOperation, credentialI
       }
     : null;
   return { id, authorization };
+}
+
+// The daily movement limit counts every authorised redemption since midnight in Brasília (UTC-3).
+function todayStart(now = Date.now()) {
+  const offset = 3 * 3_600_000;
+  const day = 86_400_000;
+  return Math.floor((now - offset) / day) * day + offset;
+}
+
+async function remainingTodayCents(db: ReturnType<typeof createDb>, userId: string) {
+  const [row] = await db
+    .select({ total: sum(redemptions.amountCents).mapWith(Number) })
+    .from(redemptions)
+    .where(
+      and(
+        eq(redemptions.userId, userId),
+        eq(redemptions.signed, true),
+        gte(redemptions.createdAt, new Date(todayStart())),
+      ),
+    );
+  return Math.max(0, dailyRedemptionLimitCents - (row?.total ?? 0));
+}
+
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+function overDailyLimit(remaining: number) {
+  return {
+    error: `O limite de resgate é de ${brl.format(dailyRedemptionLimitCents / 100)} por dia. ${
+      remaining
+        ? `Hoje você ainda pode resgatar até ${brl.format(remaining / 100)}.`
+        : "Você já chegou a esse valor hoje."
+    } Escolha um valor menor ou tente amanhã.`,
+  };
 }
 
 async function offer(env: Env, userId: string) {
@@ -110,7 +147,8 @@ export function redemptionRoutes(requireUser: MiddlewareHandler<AppEnv>) {
       const current = await offer(c.env, c.var.user.id);
       if (!current) return c.json(null, 200);
       const { units, priceCents, destination } = current;
-      return c.json({ units, priceCents, destination }, 200);
+      const remainingCents = await remainingTodayCents(createDb(c.env.DB), c.var.user.id);
+      return c.json({ units, priceCents, destination, remainingCents }, 200);
     })
     .get("/:id", async (c) => {
       const db = createDb(c.env.DB);
@@ -178,6 +216,8 @@ export function redemptionRoutes(requireUser: MiddlewareHandler<AppEnv>) {
             : (await (await import("./wallet")).redemptionAccount(c.env, userId)).credential;
           return c.json(preparedRedemption(id, existing.operation, credential?.credentialID), 200);
         }
+        const remaining = await remainingTodayCents(db, userId);
+        if (amountCents > remaining) return c.json(overDailyLimit(remaining), 409);
         const current = await offer(c.env, userId);
         if (!current || current.units < units)
           return c.json({ error: "Você não tem cotas suficientes para esse resgate." }, 409);
@@ -254,6 +294,8 @@ export function redemptionRoutes(requireUser: MiddlewareHandler<AppEnv>) {
         const row = await db.select().from(redemptions).where(target).get();
         if (!row) return c.json({ error: "Resgate não encontrado." }, 404);
         if (!row.signed) {
+          const remaining = await remainingTodayCents(db, userId);
+          if (row.amountCents > remaining) return c.json(overDailyLimit(remaining), 409);
           let { signature } = c.req.valid("json");
           if (c.var.user.isAnonymous) {
             const { redemptionAccount } = await import("./wallet");
@@ -263,10 +305,28 @@ export function redemptionRoutes(requireUser: MiddlewareHandler<AppEnv>) {
             signature = await account.signUserOperation(formatUserOperation(row.operation));
           }
           if (!signature) return c.json({ error: "Confirme o resgate usando seu aparelho." }, 400);
-          await db
+          // Signs only while today's total stays within the limit, so concurrent authorisations
+          // can't both pass the check above.
+          const signed = await db
             .update(redemptions)
             .set({ signed: true, operation: { ...row.operation, signature } })
-            .where(and(target, eq(redemptions.signed, false)));
+            .where(
+              and(
+                target,
+                eq(redemptions.signed, false),
+                sql`(select coalesce(sum(amount_cents), 0) from redemptions where user_id = ${userId} and signed = 1 and created_at >= ${todayStart()}) + ${row.amountCents} <= ${dailyRedemptionLimitCents}`,
+              ),
+            )
+            .returning({ id: redemptions.id });
+          if (!signed.length) {
+            const latest = await db
+              .select({ signed: redemptions.signed })
+              .from(redemptions)
+              .where(target)
+              .get();
+            if (!latest?.signed)
+              return c.json(overDailyLimit(await remainingTodayCents(db, userId)), 409);
+          }
         }
         if (!row.paidAt) {
           try {
