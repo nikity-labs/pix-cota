@@ -100,6 +100,9 @@ export default defineConfig({
           name: "worker",
           include: ["src/worker/**/*.test.ts"],
           setupFiles: ["./src/worker/test/setup.ts"],
+          // With the module cache on, a worker started after others finish gets every warm module
+          // in one WebSocket message; past 1 MB workerd drops it (1009) and the test file crashes.
+          fsModuleCache: false,
           // semver (via @zerodev/sdk) is CommonJS; unbundled, its exports break in workerd. Docs:
           // https://developers.cloudflare.com/workers/testing/vitest-integration/known-issues/#module-resolution
           deps: { optimizer: { ssr: { enabled: true, include: ["@zerodev/sdk > semver"] } } },
