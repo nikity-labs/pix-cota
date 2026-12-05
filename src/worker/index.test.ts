@@ -515,6 +515,74 @@ it("pays only a matching redemption once and rejects a reverted operation", asyn
   }
 }, 30_000);
 
+it("refuses a redemption over the daily limit, in Portuguese", async () => {
+  const { cookie, userId } = await demoSignIn();
+  const db = createDb(env.DB);
+  const row = (id: string, amountCents: number, signed: boolean, createdAt = new Date()) =>
+    ({
+      id,
+      userId,
+      units: amountCents,
+      amountCents,
+      pixPayerAccount: userId,
+      holder: walletAddress,
+      contract: "0x2222222222222222222222222222222222222222",
+      createdAt,
+      signed,
+      operation: {
+        sender: walletAddress,
+        callData: "0x",
+        nonce: "0x0",
+        signature: "0x",
+        callGasLimit: "0x0",
+        verificationGasLimit: "0x0",
+        preVerificationGas: "0x0",
+        maxFeePerGas: "0x0",
+        maxPriorityFeePerGas: "0x0",
+      },
+    }) satisfies typeof redemptions.$inferInsert;
+  const pending = crypto.randomUUID();
+  await db
+    .insert(redemptions)
+    .values([
+      row(crypto.randomUUID(), 500_000, true, new Date(Date.now() - 2 * 86_400_000)),
+      row(crypto.randomUUID(), 490_000, true),
+      row(pending, 20_000, false),
+    ]);
+  const post = (path: string, body: object) =>
+    call(path, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const message =
+    "O limite de resgate é de R$ 5.000,00 por dia. Hoje você ainda pode resgatar até R$ 100,00. Escolha um valor menor ou tente amanhã.";
+
+  const authorize = await post(`/api/redemptions/${pending}/authorize`, {});
+  expect(authorize.status).toBe(409);
+  expect(await authorize.json()).toEqual({ error: message });
+  expect(
+    await db.select().from(redemptions).where(eq(redemptions.id, pending)).get(),
+  ).toMatchObject({ signed: false });
+
+  const over = await post("/api/redemptions/prepare", {
+    id: crypto.randomUUID(),
+    units: 20_000,
+    priceCents: 10_000,
+  });
+  expect(over.status).toBe(409);
+  expect(await over.json()).toEqual({ error: message });
+  // Within today's limit, the request moves on to the balance check.
+  const within = await post("/api/redemptions/prepare", {
+    id: crypto.randomUUID(),
+    units: 10_000,
+    priceCents: 10_000,
+  });
+  expect(await within.json()).toEqual({
+    error: "Você não tem cotas suficientes para esse resgate.",
+  });
+});
+
 function mockChain(balance?: bigint) {
   network.use(
     http.post("https://sepolia.base.org/", async ({ request }) => {

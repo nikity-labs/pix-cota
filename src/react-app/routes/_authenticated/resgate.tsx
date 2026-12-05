@@ -11,7 +11,7 @@ import { api, parse } from "@/lib/api";
 import { brl, sharesText } from "@/lib/fund-format";
 import { redemptionOfferQuery, redemptionsQuery, redemptionStatus } from "@/lib/redemptions";
 import { signRedemption } from "@/lib/sign-redemption";
-import { fundName, unitsPerShare } from "../../../shared/fund";
+import { dailyRedemptionLimitCents, fundName, unitsPerShare } from "../../../shared/fund";
 
 export const Route = createFileRoute("/_authenticated/resgate")({
   validateSearch: ({ id }: Record<string, unknown>): { id?: string } =>
@@ -87,7 +87,9 @@ function RedemptionForm() {
   const scaledUnits = BigInt(inputCents) * BigInt(unitsPerShare);
   const units = Number(scaledUnits / price);
   const exact = scaledUnits % price === BigInt(0);
-  const availableCents = Number((BigInt(current?.units ?? 0) * price) / BigInt(unitsPerShare));
+  const balanceCents = Number((BigInt(current?.units ?? 0) * price) / BigInt(unitsPerShare));
+  const limited = (current?.remainingCents ?? Infinity) < balanceCents;
+  const availableCents = Math.min(balanceCents, current?.remainingCents ?? Infinity);
   return (
     <>
       <h1 className="page-title">{review ? "Revise o resgate" : "Resgatar cotas"}</h1>
@@ -120,7 +122,8 @@ function RedemptionForm() {
                     !exact ||
                     !Number.isSafeInteger(units) ||
                     units <= 0 ||
-                    units > current.units
+                    units > current.units ||
+                    inputCents > availableCents
                   ) {
                     setInvalid(true);
                     return;
@@ -136,7 +139,15 @@ function RedemptionForm() {
                   prepare.mutate(quote);
                 }}
               >
-                <p>Disponível para resgate · {brl.format(availableCents / 100)}</p>
+                <p>
+                  Disponível para resgate{limited && " hoje"} · {brl.format(availableCents / 100)}
+                </p>
+                {limited && (
+                  <p className="text-sm text-muted-foreground">
+                    Por segurança, o limite de resgate é de{" "}
+                    {brl.format(dailyRedemptionLimitCents / 100)} por dia.
+                  </p>
+                )}
                 <Field data-invalid={invalid || undefined}>
                   <FieldLabel htmlFor="redemption-amount">Quanto você quer resgatar?</FieldLabel>
                   <Input
@@ -155,9 +166,11 @@ function RedemptionForm() {
                   />
                   {invalid && (
                     <FieldError id="redemption-amount-error">
-                      {inputCents > 0 && inputCents <= availableCents && !exact
-                        ? "Escolha um valor que corresponda a uma quantidade válida de cotas."
-                        : `Informe um valor de R$ 0,01 a ${brl.format(availableCents / 100)}.`}
+                      {availableCents === 0
+                        ? "Você já chegou ao limite de resgate de hoje. Tente amanhã."
+                        : inputCents > 0 && inputCents <= availableCents && !exact
+                          ? "Escolha um valor que corresponda a uma quantidade válida de cotas."
+                          : `Informe um valor de R$ 0,01 a ${brl.format(availableCents / 100)}.`}
                     </FieldError>
                   )}
                 </Field>

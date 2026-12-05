@@ -57,7 +57,7 @@ Each order and redemption has a "Para avaliadores" panel. It shows:
     - **No transfers.** Shares cannot be transferred (`TransfersDisabled`): they leave only by redemption, so shares never move to an unverified address.
     - **Redeeming.** `redeem(units, requestId)` is holder-only (`msg.sender`), prevents replay per `(holder, requestId)`, burns the shares, and emits `Redeemed(requestId, holder, units, sharePriceCents)`.
     - **Privacy:** no CPF, name or hash goes on-chain; only amounts, contract events and smart account addresses appear on Base Sepolia.
-  - **Planned contract extensions (tracked in issues #17–#20, outside the deployed contract):** `BRLT` on-chain atomic settlement with reserve invariant tests (#18), admin-published dynamic share price (#17), daily movement limit (#19), and ZeroDev guardian access recovery (#20). Until deployed on a new contract, holder eligibility and payout release are enforced deterministically off-chain by the verifier workflow below, and declared in `README.md` under limitations.
+  - **Planned contract extensions (tracked in issues #17, #18 and #20, outside the deployed contract):** `BRLT` on-chain atomic settlement with reserve invariant tests (#18), admin-published dynamic share price (#17), and ZeroDev guardian access recovery (#20). Until deployed on a new contract, holder eligibility and payout release are enforced deterministically off-chain by the verifier workflow below, and declared in `README.md` under limitations.
 - **The issuer** is a server-held Kernel account with sponsored gas, and the only account that can subscribe.
 - **Simulated Pix** is served by the same Worker with HMAC-SHA256 webhook verification:
   - a charge keyed by order ID;
@@ -72,6 +72,7 @@ Each order and redemption has a "Para avaliadores" panel. It shows:
 
   It pays once per redemption (`custody_payouts` primary key) and writes an audit trail (`redemption_audit_logs`). Note that in the deployed contract, `redeem()` burns shares before the off-chain verifier checks eligibility; if verification fails, the custody payout is blocked and audited.
 
+- **The daily movement limit** is R$ 5.000,00 of redemptions per client per day (Brasília time), enforced by the Worker, not the contract. The redemption form offers at most what is left today; preparing and authorising both refuse anything above it with the reason in Portuguese, and authorisation signs only through a conditional update, so concurrent requests can't both pass.
 - **The demo stays up until results.** A daily Cron Trigger (`0 9 * * *` UTC) runs a real R$ 0,01 health-check subscription end to end, exercising D1, HMAC webhook, Pimlico sponsorship, Base Sepolia RPC and the issuer, logging any failure to Workers Observability.
 
 ## Robust means
