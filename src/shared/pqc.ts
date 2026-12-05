@@ -4,9 +4,11 @@ export const pqcAlgorithm = "ML-DSA-65" as const;
 export const pqcStandard = "FIPS 204" as const;
 export const pqcContextText = "pix-cota-audit-v1";
 const pqcContext = new TextEncoder().encode(pqcContextText);
-// Keep this empty until the production signer has been bootstrapped from verified HTTPS receipts.
+// Bootstrapped from two verified HTTPS receipts on the production domain.
 // Add each verified fingerprint here so historical proofs remain trusted after signer rotation.
-export const trustedPqcKeyFingerprints: readonly string[] = [];
+export const trustedPqcKeyFingerprints: readonly string[] = [
+  "832c726635c35ba345f2ce26f9f6e20790eba53fee51c3b941fea23707fdafe5",
+];
 
 export type PqcProof = {
   version: 1;

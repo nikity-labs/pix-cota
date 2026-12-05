@@ -5,7 +5,7 @@
 Solução da equipe **Nikity Labs** para o desafio **D-8 ("Do Pix à cota em 60 segundos")** do [Hacklab Glina 2026](https://hacklabglina.com).
 
 - **Demo publicada (abre em janela anônima, sem instalar nada):** [https://pix-cota.luizfneves.com](https://pix-cota.luizfneves.com)
-- **Vídeo pitch (2m47s, YouTube):** [https://youtu.be/up_OMO1FYbo](https://youtu.be/up_OMO1FYbo)
+- **Vídeo pitch (YouTube):** [https://youtu.be/2RfVkse_aw0](https://youtu.be/2RfVkse_aw0)
 - **Recibo público de exemplo (Base Sepolia):** [https://pix-cota.luizfneves.com/recibo/43eb6ef1-cfb1-47ed-914b-56be56cfee6d](https://pix-cota.luizfneves.com/recibo/43eb6ef1-cfb1-47ed-914b-56be56cfee6d)
 - **Painel para avaliadores (casos de falha ao vivo e tempos):** [https://pix-cota.luizfneves.com/avaliadores](https://pix-cota.luizfneves.com/avaliadores)
 - **Repositório público:** [https://github.com/nikity-labs/pix-cota](https://github.com/nikity-labs/pix-cota)
